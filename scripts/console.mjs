@@ -20,6 +20,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import pg from 'pg';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PAGE = join(ROOT, 'apps', 'console', 'index.html');
@@ -106,8 +107,63 @@ async function proxy(req, res, url) {
   res.end(text);
 }
 
+/**
+ * The "without Setu" view: the same table read the way most apps read their
+ * data — one all-powerful database login, no declared purpose, no consent
+ * check, so the app's own code is the only thing standing between a team and
+ * every field. It exists to draw that comparison and nothing else.
+ *
+ * Read-only, one fixed query, and loopback-only, because it returns raw
+ * personal data and the server otherwise listens on every interface.
+ */
+const RAW_TABLE = 's_demo.orders'; // the seeded demo collection, as in seed.mjs
+const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+let rawPool;
+
+function sendJson(res, status, body) {
+  res.writeHead(status, { 'content-type': 'application/json' });
+  res.end(JSON.stringify(body));
+}
+
+async function rawOrders(req, res) {
+  if (!LOOPBACK.has(req.socket.remoteAddress)) {
+    sendJson(res, 403, {
+      error: { code: 'FORBIDDEN', message: 'The unprotected view is local only.' },
+    });
+    return;
+  }
+  rawPool ??= new pg.Pool({
+    host: process.env.POSTGRES_HOST ?? 'localhost',
+    port: Number(process.env.POSTGRES_PORT ?? 5432),
+    user: process.env.POSTGRES_USER ?? 'setu',
+    password: process.env.POSTGRES_PASSWORD ?? 'setu_dev_password',
+    database: process.env.POSTGRES_DB ?? 'setu',
+    max: 2,
+  });
+  try {
+    const { rows } = await rawPool.query(
+      `SELECT principal_id AS "principalId", customer_name, phone, address, city, item, amount
+         FROM ${RAW_TABLE} ORDER BY created_at, id`,
+    );
+    sendJson(res, 200, { records: rows });
+  } catch (err) {
+    sendJson(res, 502, {
+      error: {
+        code: 'DATABASE_UNREACHABLE',
+        message: 'Could not read the database directly.',
+        detail: err.message,
+      },
+    });
+  }
+}
+
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, `http://localhost:${PORT}`);
+
+  if (url.pathname === '/raw/orders' && req.method === 'GET') {
+    await rawOrders(req, res);
+    return;
+  }
 
   if (url.pathname.startsWith('/api/')) {
     await proxy(req, res, url);
