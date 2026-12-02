@@ -8,6 +8,7 @@ package-lock.json
 .claude-flow/
 .swarm/
 .storage/
+.impeccable/
 
 # Prose and deployment manifests are formatted by hand. Prettier rewrites
 # Markdown emphasis and table padding, and flips YAML quote style, which is

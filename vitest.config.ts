@@ -11,6 +11,7 @@ export default defineConfig({
     alias: {
       '@setu/shared': src('shared'),
       '@setu/db': src('db'),
+      '@setu/sdk': src('sdk'),
     },
   },
   test: {

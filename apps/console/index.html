@@ -3,35 +3,25 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Setu — Consent Console</title>
+    <title>Setu Consent Console</title>
+    <link rel="icon" href="data:," />
     <style>
+      /* Monochrome dashboard theme: grey page, soft rounded cards, black pills,
+         one lime highlight. Rule 1 marks are black, Rule 2 marks are lime. */
       :root {
-        --bg: #fbfaf8;
-        --panel: #ffffff;
-        --ink: #1a1a18;
-        --muted: #6b6b64;
-        --line: #e3e0d9;
-        --readable: #15803d;
-        --masked: #b45309;
-        --hidden: #9ca3af;
-        --accent: #1d4ed8;
-        --danger: #b91c1c;
-        --mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
-      }
-
-      @media (prefers-color-scheme: dark) {
-        :root {
-          --bg: #14140f;
-          --panel: #1c1c18;
-          --ink: #ecebe6;
-          --muted: #9b9a92;
-          --line: #34342d;
-          --readable: #4ade80;
-          --masked: #fbbf24;
-          --hidden: #6b7280;
-          --accent: #93b4ff;
-          --danger: #f87171;
-        }
+        color-scheme: light;
+        --page: #d4d4d2;
+        --card: #e9e9e7;
+        --card-2: #f6f6f4;
+        --ink: #111111;
+        --ink-2: #3a3a3a;
+        --muted: #595959;
+        --rule: #d2d2cf;
+        --rule-strong: #b5b5b2;
+        --lime: #dff35e;
+        --lime-deep: #c9e03a;
+        --sans: 'Helvetica Neue', 'Segoe UI Variable Display', 'Segoe UI', Arial, sans-serif;
+        --mono: ui-monospace, 'Cascadia Mono', Consolas, Menlo, monospace;
       }
 
       * {
@@ -40,262 +30,1020 @@
 
       body {
         margin: 0;
-        padding: 24px 16px 64px;
-        background: var(--bg);
+        background: var(--page);
         color: var(--ink);
-        font:
-          15px/1.55 ui-sans-serif,
-          system-ui,
-          -apple-system,
-          'Segoe UI',
-          sans-serif;
+        font: 16px/1.55 var(--sans);
+        -webkit-font-smoothing: antialiased;
       }
 
       main {
-        max-width: 1100px;
+        max-width: 1320px;
         margin: 0 auto;
+        padding: 20px 16px 80px;
       }
 
-      header {
-        margin-bottom: 28px;
+      /* ── top bar ─────────────────────────────────────────── */
+      .bar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
       }
 
-      h1 {
-        font-size: 22px;
-        margin: 0 0 6px;
+      .wordmark {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        background: var(--card-2);
+        border-radius: 999px;
+        padding: 8px 18px 8px 8px;
+        font-weight: 600;
+        font-size: 15px;
+      }
+
+      .wordmark::before {
+        content: 'S';
+        display: grid;
+        place-items: center;
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: var(--ink);
+        color: var(--lime);
+        font-size: 14px;
+        font-weight: 700;
+      }
+
+      .wordmark small {
+        font-weight: 400;
+        font-size: 13px;
+        color: var(--muted);
+      }
+
+      .bar-right {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .live {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13px;
+        background: var(--card-2);
+        border-radius: 999px;
+        padding: 8px 14px;
+        color: var(--ink-2);
+      }
+
+      .live::before {
+        content: '';
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        border: 1.5px solid var(--ink);
+      }
+
+      .live.ok::before {
+        background: var(--lime);
+      }
+
+      .live.bad::before {
+        background: transparent;
+      }
+
+      .switch {
+        position: relative;
+        font: inherit;
+        font-size: 13px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        border: 0;
+        border-radius: 999px;
+        background: var(--card-2);
+        color: var(--ink-2);
+        cursor: pointer;
+        padding: 8px 14px 8px 10px;
+      }
+
+      .switch::before {
+        content: '';
+        width: 32px;
+        height: 18px;
+        border-radius: 999px;
+        background: var(--rule-strong);
+        transition: background 160ms ease;
+      }
+
+      .switch::after {
+        content: '';
+        position: absolute;
+        left: 12px;
+        top: 50%;
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: #fff;
+        transform: translateY(-50%);
+        transition: transform 160ms ease;
+      }
+
+      .switch[aria-pressed='true'] {
+        background: var(--ink);
+        color: #fff;
+      }
+
+      .switch[aria-pressed='true']::before {
+        background: #4a4a4a;
+      }
+
+      .switch[aria-pressed='true']::after {
+        background: var(--lime);
+        transform: translate(14px, -50%);
+      }
+
+      /* ── hero ───────────────────────────────────────────── */
+      .hero {
+        padding: 48px 8px 36px;
+        max-width: 820px;
+      }
+
+      .hero h1 {
+        font: 400 clamp(36px, 5.6vw, 60px) / 1.04 var(--sans);
+        letter-spacing: -0.035em;
+        margin: 0 0 20px;
+      }
+
+      .hero p {
+        font-size: 18px;
+        color: var(--ink-2);
+        margin: 0;
+        max-width: 62ch;
+      }
+
+      /* ── sections as cards ──────────────────────────────── */
+      section {
+        background: var(--card);
+        border-radius: 28px;
+        padding: 32px;
+        margin-top: 16px;
+      }
+
+      .eyebrow {
+        font-size: 13px;
+        color: var(--muted);
+        margin: 0 0 4px;
+      }
+
+      h2 {
+        font: 400 30px/1.15 var(--sans);
+        letter-spacing: -0.02em;
+        margin: 0 0 10px;
+      }
+
+      .lede {
+        color: var(--ink-2);
+        margin: 0 0 24px;
+        max-width: 66ch;
+      }
+
+      .tech-note {
+        display: block;
+        margin-top: 6px;
+        font-family: var(--mono);
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      /* ── team picker ────────────────────────────────────── */
+      .picker {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 10px;
+        margin-bottom: 14px;
+      }
+
+      .picker button {
+        font: inherit;
+        text-align: left;
+        border: 0;
+        border-radius: 22px;
+        background: var(--card-2);
+        color: var(--ink);
+        padding: 18px 20px;
+        cursor: pointer;
+        transition:
+          background 160ms ease,
+          color 160ms ease;
+      }
+
+      .picker button:hover {
+        background: #fff;
+      }
+
+      .picker button[aria-pressed='true'] {
+        background: var(--ink);
+        color: #fff;
+      }
+
+      .picker strong {
+        display: block;
+        font-size: 18px;
+        font-weight: 500;
         letter-spacing: -0.01em;
       }
 
-      .thesis {
-        color: var(--muted);
-        margin: 0;
-        max-width: 68ch;
-      }
-
-      .toolbar {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 10px;
-        align-items: center;
-        margin: 20px 0 4px;
-      }
-
-      button {
-        font: inherit;
-        padding: 7px 14px;
-        border: 1px solid var(--line);
-        border-radius: 7px;
-        background: var(--panel);
-        color: var(--ink);
-        cursor: pointer;
-      }
-
-      button:hover:not(:disabled) {
-        border-color: var(--accent);
-        color: var(--accent);
-      }
-
-      button:disabled {
-        opacity: 0.5;
-        cursor: not-allowed;
-      }
-
-      button.danger:hover:not(:disabled) {
-        border-color: var(--danger);
-        color: var(--danger);
-      }
-
-      .legend {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 16px;
-        color: var(--muted);
+      .picker span {
+        display: block;
         font-size: 13px;
-        margin: 14px 0 24px;
+        opacity: 0.8;
+        margin-top: 2px;
       }
 
-      .swatch::before {
-        content: '●';
-        margin-right: 6px;
+      .picker code {
+        display: block;
+        font: 12px var(--mono);
+        opacity: 0.7;
+        margin-top: 10px;
       }
 
-      .swatch.readable::before {
-        color: var(--readable);
-      }
-      .swatch.masked::before {
-        color: var(--masked);
-      }
-      .swatch.hidden::before {
-        color: var(--hidden);
+      .picker button[aria-pressed='true'] code {
+        color: var(--lime);
+        opacity: 1;
       }
 
-      .customer {
-        background: var(--panel);
-        border: 1px solid var(--line);
-        border-radius: 10px;
-        margin-bottom: 20px;
+      /* ── side by side ───────────────────────────────────── */
+      .compare {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+      }
+
+      .side {
+        min-width: 0;
+        background: var(--card-2);
+        border-radius: 22px;
         overflow: hidden;
       }
 
-      .customer > h2 {
-        font-size: 15px;
-        margin: 0;
-        padding: 12px 16px;
-        border-bottom: 1px solid var(--line);
+      .side-head {
         display: flex;
         justify-content: space-between;
-        gap: 12px;
-        align-items: center;
-        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: 16px;
+        padding: 18px 20px;
+        border-bottom: 1px solid var(--rule);
       }
 
-      .pid {
-        font-family: var(--mono);
-        font-size: 11px;
-        font-weight: 400;
+      .side-head p {
+        margin: 8px 0 0;
+        font-size: 14px;
+        color: var(--ink-2);
+        max-width: 30ch;
+      }
+
+      .badge {
+        display: inline-block;
+        font-size: 13px;
+        font-weight: 600;
+        border-radius: 999px;
+        padding: 5px 14px;
+        background: var(--ink);
+        color: #fff;
+      }
+
+      .side.with .badge {
+        background: var(--lime);
+        color: var(--ink);
+        box-shadow: inset 0 0 0 1.5px var(--ink);
+      }
+
+      .stat {
+        text-align: right;
+        flex: none;
+      }
+
+      .stat b {
+        display: block;
+        font-size: 44px;
+        font-weight: 600;
+        line-height: 1;
+        letter-spacing: -0.03em;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .stat span {
+        display: block;
+        margin-top: 6px;
+        font-size: 12px;
         color: var(--muted);
       }
 
+      .stat small {
+        display: block;
+        margin-top: 2px;
+        font-size: 12px;
+        color: var(--ink-2);
+      }
+
+      /* ── legend ─────────────────────────────────────────── */
+      .legend {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 10px;
+        margin-top: 14px;
+      }
+
+      .key {
+        padding: 14px 18px;
+        border-radius: 22px;
+        background: var(--card-2);
+        font-size: 13px;
+        color: var(--ink-2);
+      }
+
+      .key b {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        color: var(--ink);
+        font-weight: 600;
+        font-size: 14px;
+        margin-bottom: 4px;
+      }
+
+      /* Swatch matches the chips in the tables, so the legend reads as a key. */
+      .key b::before {
+        content: '';
+        width: 22px;
+        height: 12px;
+        border-radius: 999px;
+        flex: none;
+      }
+
+      .key.leak b::before {
+        border: 1.5px dashed var(--ink);
+      }
+
+      .key.policy b::before {
+        background: var(--ink);
+      }
+
+      .key.consent b::before {
+        background: var(--lime);
+        box-shadow: inset 0 0 0 1.5px var(--ink);
+      }
+
+      /* ── orders tables ──────────────────────────────────── */
       .scroll {
         overflow-x: auto;
       }
 
       table {
-        border-collapse: collapse;
         width: 100%;
-        min-width: 640px;
+        border-collapse: collapse;
+        font-size: 13px;
+        font-variant-numeric: tabular-nums;
       }
 
       th,
       td {
         text-align: left;
-        padding: 9px 16px;
-        border-bottom: 1px solid var(--line);
-        vertical-align: top;
+        padding: 11px 10px;
+        border-bottom: 1px solid var(--rule);
+        vertical-align: middle;
+        white-space: nowrap;
       }
 
-      tbody tr:last-child td,
-      tbody tr:last-child th {
-        border-bottom: none;
+      tbody tr:last-child > * {
+        border-bottom: 0;
       }
 
       thead th {
         font-size: 12px;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
+        font-weight: 500;
         color: var(--muted);
-        font-weight: 600;
       }
 
-      tbody th {
+      td.num,
+      thead th.num {
+        text-align: right;
+      }
+
+      .cell-hidden {
+        font: inherit;
         font-family: var(--mono);
-        font-size: 13px;
-        font-weight: 400;
+        font-size: 12px;
+        border: 0;
+        border-radius: 999px;
+        padding: 3px 10px;
+        cursor: pointer;
+      }
+
+      .cell-hidden.policy {
+        background: var(--ink);
+        color: #fff;
+      }
+
+      .cell-hidden.consent {
+        background: var(--lime);
+        color: var(--ink);
+        box-shadow: inset 0 0 0 1.5px var(--ink);
+      }
+
+      .cell-hidden:focus-visible,
+      .cell-hidden.selected {
+        outline: 2px solid var(--ink);
+        outline-offset: 2px;
+      }
+
+      tr.withheld td {
         color: var(--muted);
+        white-space: normal;
+        background: repeating-linear-gradient(
+          -45deg,
+          transparent 0 8px,
+          rgba(0, 0, 0, 0.05) 8px 9px
+        );
+      }
+
+      tr.withheld .who {
+        font-weight: 600;
+        color: var(--ink);
+      }
+
+      tr.withheld .tech-note {
+        display: inline;
+      }
+
+      .why {
+        margin: 10px 0 0;
+        padding: 16px 20px;
+        border-radius: 22px;
+        background: var(--ink);
+        color: #fff;
+        font-size: 14px;
+        min-height: 54px;
+      }
+
+      .why b {
+        color: var(--lime);
+      }
+
+      /* ── customers panel ────────────────────────────────── */
+      .people {
+        display: grid;
+        gap: 10px;
+      }
+
+      .person {
+        display: grid;
+        grid-template-columns: 170px repeat(3, 1fr);
+        gap: 10px;
+        align-items: stretch;
+        background: var(--card-2);
+        border-radius: 22px;
+        padding: 12px;
+      }
+
+      .person-name {
+        font-size: 18px;
+        font-weight: 500;
+        align-self: center;
+        padding-left: 10px;
+      }
+
+      .grant {
+        background: var(--card);
+        border-radius: 16px;
+        padding: 12px 14px;
+        font-size: 13px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      .grant-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .grant-purpose {
+        font-weight: 600;
+        color: var(--ink);
+      }
+
+      .pill {
+        font-size: 11px;
+        font-weight: 600;
+        border-radius: 999px;
+        padding: 3px 10px;
         white-space: nowrap;
       }
 
-      td {
-        font-family: var(--mono);
-        font-size: 13px;
+      .pill.on {
+        background: var(--lime);
+        color: var(--ink);
       }
 
-      td.readable {
-        color: var(--readable);
-      }
-      td.masked {
-        color: var(--masked);
-      }
-      td.hidden {
-        color: var(--hidden);
-        font-style: italic;
+      .pill.off {
+        background: var(--ink);
+        color: #fff;
       }
 
-      .revoke-row td {
-        padding-top: 12px;
-        padding-bottom: 12px;
-      }
-
-      .note {
+      .grant-fields {
         color: var(--muted);
+      }
+
+      .grant button {
+        font: inherit;
         font-size: 13px;
+        font-weight: 500;
+        align-self: flex-start;
+        padding: 7px 14px;
+        border-radius: 999px;
+        border: 0;
+        background: var(--ink);
+        color: #fff;
+        cursor: pointer;
+        transition:
+          background 160ms ease,
+          color 160ms ease;
+      }
+
+      .grant button:hover:not(:disabled) {
+        background: var(--lime);
+        color: var(--ink);
+      }
+
+      .grant button:disabled {
+        opacity: 0.5;
+        cursor: wait;
+      }
+
+      .grant.none {
+        background: transparent;
+        box-shadow: inset 0 0 0 1px var(--rule-strong);
+        color: var(--muted);
+      }
+
+      .notice {
+        margin: 14px 0 0;
+        padding: 14px 18px;
+        border-radius: 18px;
+        background: var(--lime);
+        color: var(--ink);
+        font-size: 14px;
+      }
+
+      .notice:empty {
+        display: none;
+      }
+
+      /* ── why it can't be bypassed ───────────────────────── */
+      .flow {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 10px;
+        counter-reset: step;
+        margin-bottom: 14px;
+      }
+
+      .step {
+        background: var(--card-2);
+        border-radius: 22px;
+        padding: 18px 20px;
+        counter-increment: step;
+      }
+
+      .step::before {
+        content: counter(step);
+        display: grid;
+        place-items: center;
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        background: var(--ink);
+        color: var(--lime);
+        font-size: 13px;
+        font-weight: 600;
+        margin-bottom: 14px;
+      }
+
+      .step b {
+        display: block;
+        font-weight: 600;
+        margin-bottom: 4px;
+      }
+
+      .step p {
         margin: 0;
-        padding: 10px 16px;
-        border-top: 1px solid var(--line);
+        font-size: 14px;
+        color: var(--ink-2);
+      }
+
+      .attack {
+        display: grid;
+        grid-template-columns: 1.2fr 1fr;
+        gap: 24px;
+        align-items: center;
+        background: var(--lime);
+        color: var(--ink);
+        border-radius: 22px;
+        padding: 28px;
+      }
+
+      .attack h3 {
+        font: 400 26px/1.15 var(--sans);
+        letter-spacing: -0.02em;
+        margin: 0 0 10px;
+      }
+
+      .attack p {
+        margin: 0;
+        font-size: 15px;
+        color: #2a2a2a;
+      }
+
+      .attack-right {
+        display: grid;
+        gap: 14px;
+      }
+
+      .zero {
+        background: var(--ink);
+        color: #fff;
+        border-radius: 20px;
+        padding: 24px;
+        text-align: center;
+      }
+
+      .zero b {
+        display: block;
+        font: 300 72px/1 var(--sans);
+        letter-spacing: -0.04em;
+        color: var(--lime);
+      }
+
+      .zero span {
+        display: block;
+        margin-top: 6px;
+        font-size: 14px;
+        opacity: 0.85;
+      }
+
+      .attack pre {
+        margin: 0;
+        padding: 16px;
+        border-radius: 16px;
+        background: var(--ink);
+        color: #f2f2f2;
+        font: 13px/1.6 var(--mono);
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+
+      .attack pre em {
+        font-style: normal;
+        color: var(--lime);
+      }
+
+      /* ── errors ─────────────────────────────────────────── */
+      #errors:empty {
+        display: none;
       }
 
       .error {
-        background: var(--panel);
-        border: 1px solid var(--danger);
-        border-left-width: 3px;
-        border-radius: 8px;
-        padding: 14px 16px;
-        margin-bottom: 20px;
+        margin: 16px 0 0;
+        padding: 16px 20px;
+        border-radius: 20px;
+        background: var(--card-2);
+        border: 2px solid var(--ink);
+        font-size: 14px;
       }
 
-      .error h2 {
-        margin: 0 0 6px;
-        font-size: 14px;
-        color: var(--danger);
+      .error b {
+        display: block;
       }
 
       .error pre {
-        margin: 0;
+        margin: 6px 0 0;
         white-space: pre-wrap;
-        font-family: var(--mono);
-        font-size: 12px;
-        color: var(--muted);
+        font: 12px/1.5 var(--mono);
+        color: var(--ink-2);
       }
 
-      .empty {
-        color: var(--muted);
-        padding: 24px 16px;
+      /* ── technical layer ────────────────────────────────── */
+      /* Plain language by default; developer vocabulary sits behind one switch. */
+      body:not(.show-tech) .tech {
+        display: none !important;
+      }
+
+      /* ── exposed values (without Setu) ───────────────────── */
+      .cell-leak {
+        font: inherit;
+        font-size: 13px;
+        font-weight: 600;
+        border: 1.5px dashed var(--ink);
+        border-radius: 999px;
+        padding: 2px 8px;
+        background: transparent;
+        color: var(--ink);
+        cursor: pointer;
+      }
+
+      .cell-leak:focus-visible,
+      .cell-leak.selected {
+        outline: 2px solid var(--ink);
+        outline-offset: 2px;
+      }
+
+      tr.leaked-row td {
+        background: repeating-linear-gradient(
+          -45deg,
+          transparent 0 8px,
+          rgba(223, 243, 94, 0.55) 8px 10px
+        );
+      }
+
+      /* Sits under the name so it does not widen the column. */
+      .tag {
+        display: block;
+        width: fit-content;
+        margin-top: 4px;
+        font-size: 11px;
+        font-weight: 600;
+        border-radius: 999px;
+        padding: 2px 9px;
+        background: var(--ink);
+        color: #fff;
+        vertical-align: middle;
+      }
+
+      @media (max-width: 1100px) {
+        .compare {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      @media (max-width: 860px) {
+        .flow {
+          grid-template-columns: 1fr 1fr;
+        }
+      }
+
+      @media (max-width: 760px) {
+        section {
+          padding: 20px;
+          border-radius: 22px;
+        }
+
+        .picker,
+        .legend,
+        .attack,
+        .flow,
+        .person {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+        }
       }
     </style>
   </head>
 
   <body>
     <main>
-      <header>
-        <h1>Setu — Consent Console</h1>
-        <p class="thesis">
-          One row, read three times. The only difference between these columns is the
-          <code>x-setu-purpose</code> header; the query, the credential and the table are identical.
-          Postgres decides what each purpose sees, before any result reaches this page.
+      <div class="bar">
+        <div class="wordmark">Setu<small>Consent console</small></div>
+        <div class="bar-right">
+          <button type="button" class="switch" id="tech-switch" aria-pressed="false">
+            Show technical details
+          </button>
+          <div class="live" id="live">connecting…</div>
+        </div>
+      </div>
+
+      <div class="hero">
+        <h1>Your data, used only for what you agreed to.</h1>
+        <p>
+          When you order food, the delivery rider, the support team and the company's analysts all
+          handle your order. Each should see only what their job needs, and only what you agreed to
+          share. India's data-protection law (DPDP Act, 2023) requires exactly this. Setu is the
+          system underneath the app that enforces it automatically, so it holds even when the app
+          has a mistake.
+        </p>
+      </div>
+
+      <div id="errors"></div>
+
+      <section aria-labelledby="s1">
+        <p class="eyebrow">1 · Who is looking?</p>
+        <h2 id="s1">The same orders, with and without Setu</h2>
+        <p class="lede">
+          Pick a team. Both sides read the exact same orders from the same database. The only
+          difference is whether Setu stands in between.
+          <span class="tech tech-note"
+            >Left: plain SELECT as the database owner (no purpose, no consent check, row-level
+            security bypassed). Right: the gateway with an API key and the x-setu-purpose header;
+            PostgreSQL applies both rules.</span
+          >
         </p>
 
-        <div class="toolbar">
-          <button id="refresh">Refresh</button>
-          <button id="seed-hint" title="What to run if this page is empty">Nothing here?</button>
+        <div class="picker" id="picker" role="group" aria-label="Team"></div>
+
+        <div class="compare">
+          <div class="side without">
+            <div class="side-head">
+              <div>
+                <span class="badge">Without Setu</span>
+                <p>An ordinary app. The database hands this team everything.</p>
+              </div>
+              <div class="stat">
+                <b id="count-without">–</b>
+                <span>private details exposed</span>
+                <small id="detail-without"></small>
+              </div>
+            </div>
+            <div class="scroll">
+              <table>
+                <thead>
+                  <tr id="thead-without"></tr>
+                </thead>
+                <tbody id="tbody-without"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="side with">
+            <div class="side-head">
+              <div>
+                <span class="badge">With Setu</span>
+                <p>The same request. Both rules are applied inside the database.</p>
+              </div>
+              <div class="stat">
+                <b id="count-with">–</b>
+                <span>private details exposed</span>
+                <small id="detail-with"></small>
+              </div>
+            </div>
+            <div class="scroll">
+              <table>
+                <thead>
+                  <tr id="thead-with"></tr>
+                </thead>
+                <tbody id="tbody-with"></tbody>
+              </table>
+            </div>
+          </div>
         </div>
 
         <div class="legend">
-          <span class="swatch readable">readable under this purpose</span>
-          <span class="swatch masked">masked by policy</span>
-          <span class="swatch hidden">row not visible at all</span>
+          <div class="key leak">
+            <b>Exposed</b>
+            A private detail this team should never see, handed over anyway.
+          </div>
+          <div class="key policy">
+            <b>Rule 1 · Only what the job needs</b>
+            A delivery rider needs your address, never your bill.
+            <span class="tech tech-note">Field policy → masking views</span>
+          </div>
+          <div class="key consent">
+            <b>Rule 2 · Only what you agreed to</b>
+            Say no to a team and it gets nothing, not even your order.
+            <span class="tech tech-note">Consent records → row-level security</span>
+          </div>
         </div>
-      </header>
 
-      <div id="errors"></div>
-      <div id="content"></div>
+        <p class="why" id="why">Click any marked value to see why.</p>
+      </section>
+
+      <section aria-labelledby="s2">
+        <p class="eyebrow">2 · Customers stay in control</p>
+        <h2 id="s2">Customers can change their mind</h2>
+        <p class="lede">
+          Each customer chose which teams may see their order, and which details. Take a permission
+          back and the order disappears for that team straight away.
+        </p>
+        <div class="people" id="people"></div>
+        <p class="notice" id="notice"></p>
+      </section>
+
+      <section aria-labelledby="s3">
+        <p class="eyebrow">3 · Why it can't be bypassed</p>
+        <h2 id="s3">The rules are built into the database itself</h2>
+        <p class="lede">
+          Most apps check privacy rules in their own code, where one programming mistake can leak
+          everything. Setu puts the rules where the data lives, so every request is checked the same
+          way.
+        </p>
+
+        <div class="flow">
+          <div class="step">
+            <b>A team asks for data</b>
+            <p>And must say why: delivery, support or analytics.</p>
+            <p class="tech tech-note">API key + x-setu-purpose header</p>
+          </div>
+          <div class="step">
+            <b>Setu checks the request</b>
+            <p>Is this a known company? Is the reason one it registered in advance?</p>
+            <p class="tech tech-note">Gateway: key check, purpose check, HMAC-signed context</p>
+          </div>
+          <div class="step">
+            <b>The database applies both rules</b>
+            <p>Anything the team may not see is removed before it leaves the database.</p>
+            <p class="tech tech-note">PostgreSQL row-level security + masking views</p>
+          </div>
+          <div class="step">
+            <b>Every look is recorded</b>
+            <p>A permanent record that can't be secretly edited, ready for an auditor.</p>
+            <p class="tech tech-note">Hash-chained, tamper-evident audit log</p>
+          </div>
+        </div>
+
+        <div class="attack">
+          <div>
+            <h3>What if someone skips the app and goes straight to the database?</h3>
+            <p>
+              We tried it. We logged into the database with the same account the app uses and asked
+              for every order. It handed back nothing, because no reason was given and no rule
+              allows it.
+            </p>
+          </div>
+          <div class="attack-right">
+            <div class="zero"><b>0 of 3</b><span>orders returned</span></div>
+            <pre class="tech">
+<em>$</em> psql -U setu_runtime -d setu \
+    -c 'SELECT * FROM s_demo.orders'
+
+ customer_name | phone | …
+---------------+-------+---
+(0 rows)        <em>← 3 orders exist</em></pre>
+          </div>
+        </div>
+      </section>
     </main>
 
     <script type="module">
-      const PURPOSES = ['delivery_partner', 'support_chat', 'analytics'];
       const COLLECTION = 'orders';
-      const FIELDS = ['customer_name', 'phone', 'address', 'city', 'item', 'amount'];
 
-      const content = document.getElementById('content');
-      const errors = document.getElementById('errors');
+      const PURPOSES = [
+        {
+          id: 'delivery_partner',
+          label: 'Delivery partner',
+          blurb: 'Gets the order to the door',
+        },
+        { id: 'support_chat', label: 'Support agent', blurb: 'Fixes problems with an order' },
+        { id: 'analytics', label: 'Analytics team', blurb: 'Studies trends, not people' },
+      ];
+
+      const FIELDS = [
+        { id: 'customer_name', label: 'Customer' },
+        { id: 'phone', label: 'Phone' },
+        { id: 'address', label: 'Address' },
+        { id: 'city', label: 'City' },
+        { id: 'item', label: 'Item' },
+        { id: 'amount', label: 'Amount', num: true },
+      ];
+
+      // City is open to every team, so it never differs between the two sides;
+      // leaving it out keeps both tables narrow enough to sit next to each other.
+      const TABLE_FIELDS = FIELDS.filter((f) => f.id !== 'city');
+
+      const purposeLabel = (id) => PURPOSES.find((p) => p.id === id)?.label ?? id;
+      const fieldLabel = (id) => FIELDS.find((f) => f.id === id)?.label ?? id;
+
+      const $ = (id) => document.getElementById(id);
+      const el = (tag, props = {}, ...children) => {
+        const node = Object.assign(document.createElement(tag), props);
+        node.append(...children.filter((c) => c !== null && c !== undefined));
+        return node;
+      };
+
+      const state = {
+        raw: [], // every order, unfiltered — the "without Setu" view
+        rawError: null,
+        purpose: 'delivery_partner',
+        fieldPolicy: {}, // field id -> purposes the app grants it to
+        consents: [],
+        records: {}, // purpose -> records[]
+        names: {}, // principalId -> display name
+      };
 
       async function api(path, { purpose, method = 'GET' } = {}) {
         const headers = {};
         if (purpose) headers['x-setu-purpose'] = purpose;
-
         const res = await fetch(`/api${path}`, { method, headers });
         const text = await res.text();
         const body = text ? JSON.parse(text) : null;
-
         if (!res.ok) {
           const err = new Error(body?.error?.message ?? `HTTP ${res.status}`);
           err.code = body?.error?.code;
@@ -305,248 +1053,415 @@
       }
 
       function showError(title, detail) {
-        const box = document.createElement('div');
-        box.className = 'error';
-        box.innerHTML = '<h2></h2><pre></pre>';
-        box.querySelector('h2').textContent = title;
-        box.querySelector('pre').textContent = detail;
-        errors.appendChild(box);
+        $('errors').append(
+          el(
+            'div',
+            { className: 'error' },
+            el('b', { textContent: title }),
+            el('pre', { textContent: detail }),
+          ),
+        );
+      }
+
+      function setLive(ok, text) {
+        const live = $('live');
+        live.className = `live ${ok ? 'ok' : 'bad'}`;
+        live.textContent = text;
+      }
+
+      /** The active consent artifact for one person and purpose, if any. */
+      function consentFor(principalId, purpose) {
+        const all = state.consents.filter(
+          (c) => c.principalId === principalId && c.purpose === purpose,
+        );
+        return all.find((c) => c.status === 'active') ?? all[0] ?? null;
       }
 
       /**
-       * A masked value is still a value: the platform substitutes rather than
-       * omits, so the response shape stays stable. That is why this classifies
-       * by content instead of by absence.
+       * Which gate hid a value. Derived from the collection's field policy and the
+       * person's consent artifact, both read live from the API, so the reason shown
+       * is the platform's actual reason rather than a caption written for the demo.
        */
-      function classify(value) {
-        if (value === null || value === undefined) return 'masked';
+      function gateFor(principalId, purpose, field) {
+        const allowed = state.fieldPolicy[field] ?? [];
+        if (!allowed.includes(purpose)) return 'policy';
+        const consent = consentFor(principalId, purpose);
+        if (consent && !consent.fields.includes(field)) return 'consent';
+        return null;
+      }
+
+      function looksMasked(value) {
+        if (value === null || value === undefined) return true;
         const text = String(value);
-        if (text === '***') return 'masked';
-        if (/^\*{4}/.test(text)) return 'masked';
-        return 'readable';
+        return text === '***' || /^\*{4}/.test(text);
       }
 
-      function render(customers) {
-        content.replaceChildren();
+      /** Names come from stored data; escape them before they go into innerHTML. */
+      const esc = (text) =>
+        String(text).replace(
+          /[&<>"']/g,
+          (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+        );
 
-        if (customers.length === 0) {
-          const empty = document.createElement('p');
-          empty.className = 'empty';
-          empty.textContent =
-            'No records visible. Seed the demo and create an order, then refresh.';
-          content.appendChild(empty);
-          return;
+      function explain(name, purpose, field, gate) {
+        const who = purposeLabel(purpose);
+        const what = fieldLabel(field).toLowerCase();
+        if (gate === 'policy') {
+          return `<b>Rule 1 · not needed for the job.</b> The ${who.toLowerCase()} never sees the <b>${what}</b>, for any customer. It is hidden before the data leaves the database.`;
         }
-
-        for (const customer of customers) {
-          const card = document.createElement('section');
-          card.className = 'customer';
-
-          const heading = document.createElement('h2');
-          const name = document.createElement('span');
-          name.textContent = customer.label;
-          const pid = document.createElement('span');
-          pid.className = 'pid';
-          pid.textContent = customer.principalId;
-          heading.append(name, pid);
-          card.appendChild(heading);
-
-          const scroll = document.createElement('div');
-          scroll.className = 'scroll';
-
-          const table = document.createElement('table');
-          const thead = document.createElement('thead');
-          const headRow = document.createElement('tr');
-          headRow.appendChild(document.createElement('th'));
-          for (const purpose of PURPOSES) {
-            const th = document.createElement('th');
-            th.textContent = purpose;
-            headRow.appendChild(th);
-          }
-          thead.appendChild(headRow);
-          table.appendChild(thead);
-
-          const tbody = document.createElement('tbody');
-
-          for (const field of FIELDS) {
-            const tr = document.createElement('tr');
-            const label = document.createElement('th');
-            label.scope = 'row';
-            label.textContent = field;
-            tr.appendChild(label);
-
-            for (const purpose of PURPOSES) {
-              const td = document.createElement('td');
-              const row = customer.byPurpose[purpose];
-
-              if (!row) {
-                td.className = 'hidden';
-                td.textContent = '—';
-              } else {
-                const value = row[field];
-                td.className = classify(value);
-                td.textContent = value === null || value === undefined ? 'null' : String(value);
-              }
-              tr.appendChild(td);
-            }
-            tbody.appendChild(tr);
-          }
-
-          // Revoke, per purpose, so the effect is visible in one column only.
-          const revokeRow = document.createElement('tr');
-          revokeRow.className = 'revoke-row';
-          const revokeLabel = document.createElement('th');
-          revokeLabel.scope = 'row';
-          revokeLabel.textContent = 'consent';
-          revokeRow.appendChild(revokeLabel);
-
-          for (const purpose of PURPOSES) {
-            const td = document.createElement('td');
-            const consent = customer.consents[purpose];
-
-            if (!consent) {
-              td.className = 'hidden';
-              td.textContent = 'never granted';
-            } else if (consent.status !== 'active') {
-              // Distinguished from 'never granted' deliberately: after clicking
-              // revoke, the column beside this one empties, and the reason for
-              // that needs to be visible rather than inferred.
-              td.className = 'masked';
-              td.textContent = consent.status;
-            } else {
-              const button = document.createElement('button');
-              button.className = 'danger';
-              button.textContent = 'Revoke';
-              button.addEventListener('click', async () => {
-                button.disabled = true;
-                button.textContent = 'Revoking…';
-                try {
-                  await api(`/consents/${consent.id}/revoke`, { method: 'POST' });
-                  await load();
-                } catch (err) {
-                  showError(`Could not revoke ${purpose}`, err.message);
-                  button.disabled = false;
-                  button.textContent = 'Revoke';
-                }
-              });
-              td.appendChild(button);
-            }
-            revokeRow.appendChild(td);
-          }
-          tbody.appendChild(revokeRow);
-
-          table.appendChild(tbody);
-          scroll.appendChild(table);
-          card.appendChild(scroll);
-
-          const missing = PURPOSES.filter((p) => !customer.byPurpose[p]);
-          if (missing.length) {
-            const note = document.createElement('p');
-            note.className = 'note';
-            note.textContent =
-              `Not visible to ${missing.join(', ')} — row-level security, not field masking. ` +
-              'The row is absent from the result, not blanked out in it.';
-            card.appendChild(note);
-          }
-
-          content.appendChild(card);
-        }
+        return `<b>Rule 2 · the customer said no.</b> The ${who.toLowerCase()} may normally see the ${what}, but <b>${esc(name)}</b> chose not to share it. Customers who agreed show it in full.`;
       }
 
-      async function load() {
-        errors.replaceChildren();
+      /** What Setu would have done with a value the unprotected view exposed. */
+      function explainLeak(name, purpose, field, gate, consent) {
+        const who = purposeLabel(purpose).toLowerCase();
+        const what = fieldLabel(field).toLowerCase();
+        const person = `<b>${esc(name)}</b>`;
+        if (gate === 'row') {
+          const said = consent
+            ? `took back permission from the ${who}`
+            : `never gave permission to the ${who}`;
+          return `${person} ${said}, yet without Setu the ${who} still gets this order, including the ${what}. <b>With Setu, the whole order is hidden.</b>`;
+        }
+        if (gate === 'policy') {
+          return `The ${who} has no need for the ${what}, yet without Setu it is handed over anyway. <b>With Setu, it is hidden for every customer (Rule 1).</b>`;
+        }
+        return `${person} chose not to share the ${what} with the ${who}, yet without Setu it is handed over anyway. <b>With Setu, it is hidden (Rule 2).</b>`;
+      }
 
-        // One read per purpose. Same path, same credential, different intent.
-        const reads = await Promise.all(
-          PURPOSES.map(async (purpose) => {
-            try {
-              const body = await api(`/collections/${COLLECTION}/records?limit=50`, { purpose });
-              return { purpose, records: body.records ?? [] };
-            } catch (err) {
-              showError(`Reading as ${purpose} failed`, `${err.code ?? 'ERROR'}: ${err.message}`);
-              return { purpose, records: [] };
-            }
+      function renderPicker() {
+        const picker = $('picker');
+        picker.replaceChildren(
+          ...PURPOSES.map((p) => {
+            const button = el(
+              'button',
+              { type: 'button' },
+              el('strong', { textContent: p.label }),
+              el('span', { textContent: p.blurb }),
+              el('code', { className: 'tech', textContent: `x-setu-purpose: ${p.id}` }),
+            );
+            button.setAttribute('aria-pressed', String(p.id === state.purpose));
+            button.addEventListener('click', () => {
+              state.purpose = p.id;
+              renderPicker();
+              refreshPurpose(p.id);
+            });
+            return button;
           }),
         );
-
-        let consents = [];
-        try {
-          consents = (await api('/consents')).consents ?? [];
-        } catch (err) {
-          showError('Reading consent artifacts failed', err.message);
-        }
-
-        // Index by principal, then by purpose, so each customer becomes one table.
-        const byPrincipal = new Map();
-
-        for (const { purpose, records } of reads) {
-          for (const record of records) {
-            const id = record.principalId;
-            if (!byPrincipal.has(id)) {
-              byPrincipal.set(id, { principalId: id, byPurpose: {}, consents: {}, label: null });
-            }
-            const entry = byPrincipal.get(id);
-            entry.byPurpose[purpose] = record;
-
-            // Whichever purpose may read the name supplies the label; if none
-            // can, the id stands in rather than a redaction.
-            if (!entry.label && classify(record.customer_name) === 'readable') {
-              entry.label = String(record.customer_name);
-            }
-          }
-        }
-
-        /**
-         * Consent artifacts, not just records, decide who appears here.
-         *
-         * A principal who revoked every purpose vanishes from all three reads,
-         * and dropping them from the page would make a full revocation look
-         * like a bug. They stay, with every column empty — which is the honest
-         * picture, including that this console can no longer read their name.
-         */
-        for (const consent of consents) {
-          if (!byPrincipal.has(consent.principalId)) {
-            byPrincipal.set(consent.principalId, {
-              principalId: consent.principalId,
-              byPurpose: {},
-              consents: {},
-              label: null,
-            });
-          }
-          const entry = byPrincipal.get(consent.principalId);
-          const existing = entry.consents[consent.purpose];
-          // A new grant supersedes an older artifact for the same pair, so the
-          // active one wins whatever order the list arrived in.
-          if (!existing || existing.status !== 'active') {
-            entry.consents[consent.purpose] = consent;
-          }
-        }
-
-        const customers = [...byPrincipal.values()];
-        for (const customer of customers) {
-          if (!customer.label) customer.label = `(name withheld from every purpose)`;
-        }
-        customers.sort((a, b) => a.label.localeCompare(b.label));
-
-        render(customers);
       }
 
-      document.getElementById('refresh').addEventListener('click', load);
-      document.getElementById('seed-hint').addEventListener('click', () => {
-        showError(
-          'Getting data in',
-          [
-            '1. docker compose up          (or just the postgres service)',
-            '2. node scripts/migrate.mjs',
-            '3. node scripts/seed.mjs      — prints the API key and a walkthrough',
-            '4. start the gateway, data and consent services',
-            '5. follow step 1 and 2 of the seed output to declare `orders`',
-            '   and create an order for each customer, then refresh here.',
-          ].join('\n'),
-        );
+      function people() {
+        const ids = new Set(state.consents.map((c) => c.principalId));
+        for (const records of Object.values(state.records))
+          for (const r of records) ids.add(r.principalId);
+        return [...ids]
+          .map((id) => ({ id, name: state.names[id] ?? 'Name withheld everywhere' }))
+          .sort((a, b) => a.name.localeCompare(b.name));
+      }
+
+      function selectChip(chip, html) {
+        document
+          .querySelectorAll('.cell-hidden.selected, .cell-leak.selected')
+          .forEach((n) => n.classList.remove('selected'));
+        chip.classList.add('selected');
+        $('why').innerHTML = html;
+      }
+
+      /**
+       * The same orders with nothing in the database protecting them. Each value
+       * Setu would have withheld is boxed, using the same field policy and consent
+       * records the "with Setu" view is judged by, so the two views line up.
+       */
+      function renderRaw() {
+        const purpose = state.purpose;
+        const records = state.raw;
+        let leaks = 0;
+
+        const rows = records.map((record) => {
+          const name = record.customer_name ?? 'Unnamed';
+          const consent = consentFor(record.principalId, purpose);
+          const refused = !consent || consent.status !== 'active';
+
+          const cells = TABLE_FIELDS.map((f) => {
+            const value = record[f.id];
+            const text = f.id === 'amount' ? `₹${value}` : String(value ?? '');
+            const td = el('td', { className: f.num ? 'num' : '' });
+            const gate = refused ? 'row' : gateFor(record.principalId, purpose, f.id);
+
+            if (!gate) {
+              td.textContent = text;
+            } else {
+              leaks++;
+              const chip = el('button', {
+                type: 'button',
+                className: 'cell-leak',
+                textContent: text,
+              });
+              chip.title = 'Exposed: Setu would hide this';
+              chip.addEventListener('click', () =>
+                selectChip(chip, explainLeak(name, purpose, f.id, gate, consent)),
+              );
+              td.append(chip);
+            }
+
+            if (refused && f.id === 'customer_name') {
+              td.append(
+                el('span', {
+                  className: 'tag',
+                  textContent: consent ? 'took back permission' : 'never agreed',
+                }),
+              );
+            }
+            return td;
+          });
+          return el('tr', { className: refused ? 'leaked-row' : '' }, ...cells);
+        });
+
+        $('tbody-without').replaceChildren(...rows);
+        if (state.rawError) {
+          $('count-without').textContent = '–';
+          $('detail-without').textContent = `Could not read the database: ${state.rawError}`;
+        } else {
+          $('count-without').textContent = String(leaks);
+          $('detail-without').textContent =
+            `${records.length} of ${records.length} orders handed over`;
+        }
+      }
+
+      /** The same orders through the gateway, as the database releases them. */
+      function renderSetu() {
+        const purpose = state.purpose;
+        const records = state.records[purpose] ?? [];
+        const byPerson = new Map(records.map((r) => [r.principalId, r]));
+
+        let policyHits = 0;
+        let consentHits = 0;
+        let exposed = 0; // values the rules say to hide that came back readable anyway
+        const rows = [];
+
+        for (const person of people()) {
+          const record = byPerson.get(person.id);
+
+          if (!record) {
+            const consent = consentFor(person.id, purpose);
+            const reason =
+              consent && consent.status !== 'active' ? 'took back permission' : 'never agreed';
+            const td = el(
+              'td',
+              { colSpan: TABLE_FIELDS.length },
+              el('span', { className: 'who', textContent: person.name }),
+              ` ${reason}, so this team gets nothing: the whole order is hidden.`,
+              el('span', { className: 'tech tech-note', textContent: ' (row-level security)' }),
+            );
+            rows.push(el('tr', { className: 'withheld' }, td));
+            continue;
+          }
+
+          const consent = consentFor(person.id, purpose);
+          if (!consent || consent.status !== 'active') exposed += TABLE_FIELDS.length;
+
+          const cells = TABLE_FIELDS.map((f) => {
+            const value = record[f.id];
+            const ruled = gateFor(person.id, purpose, f.id);
+            if (ruled && !looksMasked(value)) exposed++;
+            const gate = ruled ?? (looksMasked(value) ? 'policy' : null);
+            const td = el('td', { className: f.num ? 'num' : '' });
+
+            if (!gate) {
+              td.textContent = f.id === 'amount' ? `₹${value}` : String(value);
+              return td;
+            }
+
+            gate === 'policy' ? policyHits++ : consentHits++;
+            const shown = value === null || value === undefined ? 'hidden' : String(value);
+            const chip = el('button', {
+              type: 'button',
+              className: `cell-hidden ${gate}`,
+              textContent: shown,
+            });
+            chip.title =
+              gate === 'policy'
+                ? 'Hidden: not needed for this job'
+                : 'Hidden: the customer said no';
+            chip.addEventListener('click', () =>
+              selectChip(chip, explain(person.name, purpose, f.id, gate)),
+            );
+            td.append(chip);
+            return td;
+          });
+          rows.push(el('tr', {}, ...cells));
+        }
+
+        $('tbody-with').replaceChildren(...rows);
+
+        const total = people().length;
+        const parts = [`${records.length} of ${total} orders handed over`];
+        if (policyHits) parts.push(`${policyHits} hidden by Rule 1`);
+        if (consentHits) parts.push(`${consentHits} by Rule 2`);
+        $('count-with').textContent = String(exposed);
+        $('detail-with').textContent = parts.join(' · ');
+      }
+
+      function renderTable() {
+        const head = () =>
+          TABLE_FIELDS.map((f) =>
+            el('th', { textContent: f.label, className: f.num ? 'num' : '' }),
+          );
+        $('thead-without').replaceChildren(...head());
+        $('thead-with').replaceChildren(...head());
+        renderRaw();
+        renderSetu();
+        $('why').textContent = 'Click any marked value to see why.';
+      }
+
+      function renderPeople() {
+        const cards = people().map((person) => {
+          const grants = PURPOSES.map((p) => {
+            const consent = consentFor(person.id, p.id);
+
+            if (!consent) {
+              return el(
+                'div',
+                { className: 'grant none' },
+                el(
+                  'div',
+                  { className: 'grant-top' },
+                  el('span', { className: 'grant-purpose', textContent: p.label }),
+                  el('span', { className: 'pill off', textContent: 'Not allowed' }),
+                ),
+                el('span', { textContent: 'Never gave permission' }),
+              );
+            }
+
+            const active = consent.status === 'active';
+            const box = el(
+              'div',
+              { className: 'grant' },
+              el(
+                'div',
+                { className: 'grant-top' },
+                el('span', { className: 'grant-purpose', textContent: p.label }),
+                el('span', {
+                  className: `pill ${active ? 'on' : 'off'}`,
+                  textContent: active ? 'Allowed' : 'Taken back',
+                }),
+              ),
+              el('span', {
+                className: 'grant-fields',
+                textContent: `Shares: ${consent.fields.map(fieldLabel).join(', ')}`,
+              }),
+            );
+
+            if (active) {
+              const button = el('button', { type: 'button', textContent: 'Take back permission' });
+              button.addEventListener('click', async () => {
+                button.disabled = true;
+                button.textContent = 'Taking back…';
+                try {
+                  await api(`/consents/${consent.id}/revoke`, { method: 'POST' });
+                  state.purpose = p.id;
+                  await loadAll();
+                  $('notice').textContent =
+                    `${person.name} took back permission from the ${p.label.toLowerCase()}. Look above: with Setu that order has disappeared for the ${p.label.toLowerCase()}; without Setu it is still handed over.`;
+                  $('s1').scrollIntoView({ behavior: 'smooth', block: 'start' });
+                } catch (err) {
+                  showError(`Could not take back ${p.label.toLowerCase()} permission`, err.message);
+                  button.disabled = false;
+                  button.textContent = 'Take back permission';
+                }
+              });
+              box.append(button);
+            }
+            return box;
+          });
+
+          return el(
+            'div',
+            { className: 'person' },
+            el('div', { className: 'person-name', textContent: person.name }),
+            ...grants,
+          );
+        });
+
+        $('people').replaceChildren(...cards);
+      }
+
+      function learnNames() {
+        for (const records of Object.values(state.records)) {
+          for (const r of records) {
+            if (!looksMasked(r.customer_name)) state.names[r.principalId] = String(r.customer_name);
+          }
+        }
+      }
+
+      async function fetchRecords(purpose) {
+        try {
+          const body = await api(`/collections/${COLLECTION}/records?limit=50`, { purpose });
+          state.records[purpose] = body.records ?? [];
+        } catch (err) {
+          state.records[purpose] = [];
+          showError(
+            `Reading as ${purposeLabel(purpose)} failed`,
+            `${err.code ?? 'ERROR'}: ${err.message}`,
+          );
+        }
+      }
+
+      async function fetchRaw() {
+        try {
+          const res = await fetch('/raw/orders');
+          const body = await res.json();
+          if (!res.ok) throw new Error(body?.error?.message ?? `HTTP ${res.status}`);
+          state.raw = body.records ?? [];
+          state.rawError = null;
+        } catch (err) {
+          state.raw = [];
+          state.rawError = err.message;
+        }
+      }
+
+      async function refreshPurpose(purpose) {
+        $('errors').replaceChildren();
+        await fetchRecords(purpose);
+        learnNames();
+        renderTable();
+      }
+
+      async function loadAll() {
+        $('errors').replaceChildren();
+        try {
+          const [collection, consents] = await Promise.all([
+            api(`/collections/${COLLECTION}`, { purpose: PURPOSES[0].id }),
+            api('/consents'),
+            fetchRaw(),
+            ...PURPOSES.map((p) => fetchRecords(p.id)),
+          ]);
+          state.fieldPolicy = Object.fromEntries(
+            collection.fields.map((f) => [f.name, f.purposes]),
+          );
+          state.consents = consents.consents ?? [];
+          setLive(true, 'Live data');
+        } catch (err) {
+          setLive(false, 'not connected');
+          showError(
+            'Could not reach the platform',
+            `${err.code ?? 'ERROR'}: ${err.message}\n\nStart it with:\n  docker compose up -d\n  npm run db:migrate\n  npm run db:seed\n  npm run console -- --key=<key printed by the seed>`,
+          );
+        }
+        learnNames();
+        renderPicker();
+        renderTable();
+        renderPeople();
+      }
+
+      const techSwitch = $('tech-switch');
+      techSwitch.addEventListener('click', () => {
+        const on = document.body.classList.toggle('show-tech');
+        techSwitch.setAttribute('aria-pressed', String(on));
       });
 
-      load();
+      loadAll();
     </script>
   </body>
 </html>
