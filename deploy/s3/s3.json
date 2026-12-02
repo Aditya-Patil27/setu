@@ -1,0 +1,9 @@
+{
+  "identities": [
+    {
+      "name": "setu",
+      "credentials": [{ "accessKey": "setu", "secretKey": "setu-dev-secret" }],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

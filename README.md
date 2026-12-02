@@ -107,17 +107,19 @@ chain.
 | Agent interface  | MCP over stdio                 | wired |
 | Containers       | Docker + Compose               | wired |
 | CI               | GitHub Actions                 | wired |
-| Object storage   | Local filesystem               | seam — an S3-compatible store slots in behind an interface |
-| Messaging        | NATS                           | seam — no-op publisher today, behind an interface |
+| Object storage   | SeaweedFS (S3 API); local filesystem fallback | wired — `STORAGE_BACKEND=s3` in compose |
+| Messaging        | NATS                           | wired — Consent and Storage publish; falls back to logging if the broker is down |
 | Orchestration    | Kubernetes (Helm)              | not started — chart has no templates |
-| Observability    | Prometheus + Grafana           | not started |
+| Observability    | Prometheus + Grafana           | wired — `/metrics` on every service; dashboard on :3100 |
 | Cloud            | GCP asia-south1 (Mumbai)       | not started |
 
-The seams are deliberate and documented at the call site: swapping the
-filesystem object store for S3, or the no-op event publisher for NATS, touches
-one file each. Compose still runs a NATS container. It no longer runs MinIO:
-nothing read from it, and the `minio/minio` image stopped being pullable from
-Docker Hub, which left `docker compose up` unable to start on a fresh machine.
+Object storage and messaging sit behind interfaces (`ObjectStore` in
+`services/storage/src/store.ts`, `EventPublisher` in `packages/shared/src/events.ts`),
+so the in-memory and filesystem implementations remain for tests and for running
+without Docker. Compose runs SeaweedFS rather than MinIO: the `minio/minio`
+image stopped being pullable from Docker Hub. Prometheus (port 9090) scrapes
+each service's unauthenticated `GET /metrics` over the compose network, and
+Grafana (port 3100, anonymous viewer) ships a provisioned overview dashboard.
 
 ## Modules
 

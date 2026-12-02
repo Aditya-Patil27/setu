@@ -1,0 +1,70 @@
+{{- if .Values.dashboard.enabled }}
+{{- $d := .Values.dashboard }}
+{{- $full := printf "%s-dashboard" (include "setu.fullname" .) }}
+{{- $img := default (include "setu.image" (dict "root" . "name" "dashboard")) $d.image }}
+{{- $prom := $d.prometheusUrl }}
+{{- if and (not $prom) .Values.monitoring.enabled }}{{ $prom = printf "http://%s-prometheus:9090" (include "setu.fullname" .) }}{{ end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $full }}
+  labels:
+    {{- include "setu.labels" . | nindent 4 }}
+    app.kubernetes.io/component: dashboard
+spec:
+  replicas: {{ $d.replicas }}
+  selector:
+    matchLabels: {{- include "setu.selector" (dict "root" . "component" "dashboard") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "setu.selector" (dict "root" . "component" "dashboard") | nindent 8 }}
+        setu.io/tier: edge
+        setu.io/nats-client: "true"
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.image.pullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext: {{- include "setu.podSecurity" . | nindent 8 }}
+      containers:
+        - name: dashboard
+          image: {{ $img }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - { name: http, containerPort: {{ $d.port }} }
+          env:
+            - { name: PORT, value: {{ $d.port | quote }} }
+            - { name: NODE_ENV, value: production }
+            - { name: GATEWAY_URL, value: {{ printf "http://%s-gateway:%v" (include "setu.fullname" .) .Values.services.gateway.port | quote }} }
+            - { name: NATS_URL, value: {{ include "setu.natsUrl" . | quote }} }
+            {{- if $prom }}
+            - { name: PROMETHEUS_URL, value: {{ $prom | quote }} }
+            {{- end }}
+            {{- include "setu.secretEnv" (dict "root" . "keys" (list "SETU_KEY" "DASHBOARD_USER" "DASHBOARD_PASSWORD")) | nindent 12 }}
+          readinessProbe:
+            tcpSocket: { port: http }
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket: { port: http }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          resources: {{- toYaml $d.resources | nindent 12 }}
+          # Next.js writes its cache under .next at runtime.
+          securityContext: {{- include "setu.containerSecurity" (dict "readOnly" false) | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $full }}
+  labels:
+    {{- include "setu.labels" . | nindent 4 }}
+    app.kubernetes.io/component: dashboard
+spec:
+  selector: {{- include "setu.selector" (dict "root" . "component" "dashboard") | nindent 4 }}
+  ports:
+    - { name: http, port: {{ $d.port }}, targetPort: http }
+{{- end }}

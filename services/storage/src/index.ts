@@ -1,5 +1,5 @@
 /**
- * M5 — Storage Service: Object upload/download via MinIO, signed URLs, purpose tags, encryption at rest
+ * M5 — Storage Service: Object upload/download via an S3-compatible store (SeaweedFS in compose), signed URLs, purpose tags, encryption at rest
  */
 import { buildApp } from './app.js';
 

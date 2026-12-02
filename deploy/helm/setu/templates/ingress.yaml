@@ -1,0 +1,41 @@
+{{- if .Values.ingress.enabled }}
+{{- $gw := include "setu.fullname" . }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "setu.fullname" . }}
+  labels: {{- include "setu.labels" . | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations: {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  {{- if .Values.ingress.tls.enabled }}
+  tls:
+    - secretName: {{ .Values.ingress.tls.secretName }}
+      {{- with .Values.ingress.host }}
+      hosts: [{{ . | quote }}]
+      {{- end }}
+  {{- end }}
+  rules:
+    - {{- with .Values.ingress.host }}
+      host: {{ . | quote }}
+      {{- end }}
+      http:
+        paths:
+          # Only these two gateway paths are public; /metrics is not routed.
+          - path: /v1
+            pathType: Prefix
+            backend:
+              service: { name: {{ $gw }}-gateway, port: { number: {{ .Values.services.gateway.port }} } }
+          - path: /health
+            pathType: Exact
+            backend:
+              service: { name: {{ $gw }}-gateway, port: { number: {{ .Values.services.gateway.port }} } }
+          {{- if and .Values.dashboard.enabled .Values.ingress.dashboard.enabled }}
+          - path: /
+            pathType: Prefix
+            backend:
+              service: { name: {{ $gw }}-dashboard, port: { number: {{ .Values.dashboard.port }} } }
+          {{- end }}
+{{- end }}

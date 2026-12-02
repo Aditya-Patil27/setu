@@ -1,6 +1,12 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
-import { SetuError, ValidationError } from '@setu/shared';
+import {
+  SetuError,
+  ValidationError,
+  createEventPublisherFromEnv,
+  registerMetrics,
+  type EventPublisher,
+} from '@setu/shared';
 import { closePools, createPools, type Pools } from './db.js';
 import { createStoreFromEnv, type ObjectStore } from './store.js';
 import routes from './routes/index.js';
@@ -10,6 +16,8 @@ declare module 'fastify' {
     pools: Pools;
     /** Where the bytes live. The database decides who reaches them. */
     store: ObjectStore;
+    /** Announces object writes and deletes. Best effort; never fails a request. */
+    events: EventPublisher;
     /** HMAC key the gateway signs request context with. */
     signingSecret: string;
   }
@@ -18,6 +26,7 @@ declare module 'fastify' {
 export interface AppOptions {
   pools?: Pools;
   store?: ObjectStore;
+  events?: EventPublisher;
   signingSecret?: string;
 }
 
@@ -34,14 +43,22 @@ export async function buildApp(opts: AppOptions = {}): Promise<FastifyInstance> 
   });
 
   await app.register(cors);
+  registerMetrics(app, 'storage');
 
   const ownsPools = opts.pools === undefined;
   app.decorate('pools', opts.pools ?? createPools());
   app.decorate('store', opts.store ?? createStoreFromEnv());
+  app.decorate('events', opts.events ?? createEventPublisherFromEnv(app.log));
   app.decorate('signingSecret', opts.signingSecret ?? process.env.INTERNAL_SIGNING_SECRET ?? '');
 
   if (!app.signingSecret) {
     throw new Error('INTERNAL_SIGNING_SECRET is required — refusing to trust unsigned context');
+  }
+
+  if (opts.events === undefined) {
+    app.addHook('onClose', async (instance) => {
+      await instance.events.close?.();
+    });
   }
 
   if (ownsPools) {

@@ -1,0 +1,54 @@
+# Single-node local cluster (Docker Desktop Kubernetes / kind), images built
+# locally: docker build -f deploy/docker/<svc>.Dockerfile -t setu-<svc>:dev .
+image:
+  registry: ""
+  tag: dev
+  pullPolicy: Never
+
+config:
+  nodeEnv: development
+  logLevel: debug
+
+defaultResources:
+  requests: { cpu: 25m, memory: 64Mi }
+  limits: { cpu: 300m, memory: 192Mi }
+
+services:
+  gateway: { replicas: 1 }
+
+dashboard:
+  resources:
+    requests: { cpu: 25m, memory: 128Mi }
+    limits: { cpu: 300m, memory: 384Mi }
+
+postgres:
+  storage: 2Gi
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { cpu: 500m, memory: 512Mi }
+nats:
+  resources:
+    requests: { cpu: 20m, memory: 32Mi }
+    limits: { cpu: 200m, memory: 128Mi }
+seaweedfs:
+  storage: 2Gi
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { cpu: 500m, memory: 512Mi }
+
+ingress:
+  enabled: false                 # use kubectl port-forward
+  tls: { enabled: false }
+
+podDisruptionBudget: { enabled: false }
+
+monitoring:
+  enabled: true
+  prometheus:
+    resources:
+      requests: { cpu: 25m, memory: 96Mi }
+      limits: { cpu: 300m, memory: 256Mi }
+  grafana:
+    resources:
+      requests: { cpu: 25m, memory: 96Mi }
+      limits: { cpu: 300m, memory: 256Mi }

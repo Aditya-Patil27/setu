@@ -20,6 +20,7 @@ export const SETU = {
   EVENTS: {
     AUDIT_WRITE: 'setu.audit.write',
     CONSENT_CHANGED: 'setu.consent.changed',
+    STORAGE_OBJECT: 'setu.storage.object',
     METERING_RECORD: 'setu.metering.record',
     FUNCTION_STATUS: 'setu.function.status',
     WORKFLOW_STATUS: 'setu.workflow.status',
