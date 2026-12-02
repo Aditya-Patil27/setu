@@ -12,6 +12,10 @@ export default tseslint.config(
       '.claude-flow/**',
       '.swarm/**',
       '.storage/**',
+      '**/.next/**',
+      '**/next-env.d.ts',
+      '**/.next/**',
+      '**/next-env.d.ts',
     ],
   },
 
