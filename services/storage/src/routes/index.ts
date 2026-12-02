@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   ConsentDeniedError,
   NotFoundError,
+  SETU,
   ValidationError,
   contextFromHeaders,
   parseInput,
@@ -147,6 +148,13 @@ const routes: FastifyPluginAsync = async (app) => {
 
     await app.store.put(storageKey, content);
 
+    // The storage key and project id only: no bucket, object name, principal or purpose.
+    await app.events.publish(SETU.EVENTS.STORAGE_OBJECT, {
+      action: 'put',
+      projectId: ctx.projectId,
+      storageKey,
+    });
+
     return reply.status(201).send(present(row));
   });
 
@@ -196,7 +204,14 @@ const routes: FastifyPluginAsync = async (app) => {
     await withContext(app.pools.control, storageContext(ctx), async (client) => {
       await client.query(`DELETE FROM storage_objects WHERE id = $1`, [row.id]);
     });
-    if (row.storage_key) await app.store.delete(row.storage_key);
+    if (row.storage_key) {
+      await app.store.delete(row.storage_key);
+      await app.events.publish(SETU.EVENTS.STORAGE_OBJECT, {
+        action: 'delete',
+        projectId: ctx.projectId,
+        storageKey: row.storage_key,
+      });
+    }
 
     return reply.status(204).send();
   });
