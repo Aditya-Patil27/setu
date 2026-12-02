@@ -49,7 +49,9 @@ export function EventFeed() {
     <section className="panel">
       <div className="panel-head">
         <h2>
-          <span className={`dot ${state === 'live' ? 'good' : state === 'down' ? 'bad' : ''}`} />
+          <span
+            className={`dot ${state === 'live' ? 'good live' : state === 'down' ? 'bad' : ''}`}
+          />
           {state === 'live'
             ? 'Listening on setu.>'
             : state === 'down'
@@ -57,18 +59,30 @@ export function EventFeed() {
               : 'Connecting…'}
         </h2>
         <span className="actions">
-          <span className="muted small">{events.length} shown</span>
-          <button className="btn small" onClick={() => setPaused((p) => !p)}>
+          <span className="footnote">
+            {events.length} shown{paused ? ' · paused' : ''}
+          </span>
+          <button
+            type="button"
+            className="btn small"
+            aria-pressed={paused}
+            onClick={() => setPaused((p) => !p)}
+          >
             {paused ? 'Resume' : 'Pause'}
           </button>
-          <button className="btn small" onClick={() => setEvents([])}>
+          <button
+            type="button"
+            className="btn small"
+            disabled={events.length === 0}
+            onClick={() => setEvents([])}
+          >
             Clear
           </button>
         </span>
       </div>
 
       {state === 'down' ? (
-        <div className="notice warn" role="status" style={{ marginBottom: 12 }}>
+        <div className="notice warn" role="status">
           <strong>Event stream unavailable</strong>
           <p>{message ?? 'NATS is not reachable.'}</p>
         </div>
@@ -77,7 +91,7 @@ export function EventFeed() {
       {events.length === 0 ? (
         <div className="empty">
           <strong>{state === 'live' ? 'Waiting for events' : 'No events yet'}</strong>
-          <p className="muted">
+          <p>
             {state === 'live'
               ? 'Grant or revoke a consent, or upload an object, and it appears here instantly.'
               : 'Events appear here as soon as the stream connects.'}
@@ -87,7 +101,9 @@ export function EventFeed() {
         <div className="feed" aria-live="off">
           {events.map((ev) => (
             <div className="feed-row" key={ev.n}>
-              <span className="muted">{new Date(ev.at).toLocaleTimeString('en-GB')}</span>
+              <time className="feed-time" dateTime={ev.at}>
+                {new Date(ev.at).toLocaleTimeString('en-GB')}
+              </time>
               <span className="feed-subject">{ev.subject}</span>
               <span className="feed-payload">
                 {typeof ev.payload === 'string' ? ev.payload : JSON.stringify(ev.payload)}

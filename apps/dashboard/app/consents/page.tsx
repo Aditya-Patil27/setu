@@ -82,7 +82,7 @@ export default async function Consents({
                 <tbody>
                   {purposes.data.purposes.map((p) => (
                     <tr key={p.id}>
-                      <td className="mono">{p.name}</td>
+                      <td className="mono strong">{p.name}</td>
                       <td>{p.description || <span className="muted">—</span>}</td>
                       <td>{p.legalBasis}</td>
                       <td>{fmtDate(p.createdAt)}</td>
@@ -97,12 +97,12 @@ export default async function Consents({
         <Panel
           title="Consent artifacts"
           note={
-            <span className="tabs" role="group" aria-label="Filter by status">
+            <span className="segmented" role="group" aria-label="Filter by status">
               {FILTERS.map((f) => (
                 <Link
                   key={f}
                   href={f === 'all' ? '/consents' : `/consents?status=${f}`}
-                  className={f === filter ? 'active' : undefined}
+                  aria-current={f === filter ? 'true' : undefined}
                 >
                   {f[0].toUpperCase() + f.slice(1)}
                 </Link>
@@ -136,7 +136,7 @@ export default async function Consents({
                   {rows.map((c) => {
                     const s = effectiveStatus(c);
                     return (
-                      <tr key={c.id}>
+                      <tr key={c.id} className={s === 'active' ? undefined : 'row-retired'}>
                         <td className="mono" title={c.principalId}>
                           {shortId(c.principalId)}
                         </td>
@@ -157,7 +157,7 @@ export default async function Consents({
                             {s}
                           </Badge>
                           {c.revokedAt ? (
-                            <div className="muted small">{fmtDate(c.revokedAt)}</div>
+                            <div className="cell-sub">{fmtDate(c.revokedAt)}</div>
                           ) : null}
                         </td>
                         <td>

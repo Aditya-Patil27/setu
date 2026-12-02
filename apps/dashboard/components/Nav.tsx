@@ -21,7 +21,7 @@ export function Nav() {
           <Link
             key={item.href}
             href={item.href}
-            className={active ? 'nav-link active' : 'nav-link'}
+            className="nav-link"
             aria-current={active ? 'page' : undefined}
           >
             {item.label}

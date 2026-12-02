@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { gw, type AuditRecord, type ChainVerification } from '@/lib/gateway';
 import { fmtDate, fmtInt, shortHash, shortId } from '@/lib/format';
-import { Badge, Empty, GatewayProblem, PageHeader, Panel, Stat } from '@/components/ui';
+import { Badge, Empty, GatewayProblem, PageHeader, Panel, Readings, Stat } from '@/components/ui';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Audit' };
@@ -32,6 +32,8 @@ export default async function Audit({ searchParams }: { searchParams: Promise<Se
     gw<ChainVerification>('/audit/verify'),
   ]);
 
+  const broken = new Set(verify.ok ? verify.data.breaks.map((b) => String(b.seq)) : []);
+
   const keep = new URLSearchParams();
   for (const k of ['action', 'outcome', 'purpose'] as const) if (sp[k]) keep.set(k, sp[k]);
   const next = (cursor: number) => {
@@ -48,32 +50,33 @@ export default async function Audit({ searchParams }: { searchParams: Promise<Se
       />
 
       <div className="stack">
-        <div className="grid cols-3">
-          {verify.ok ? (
-            <>
-              <Stat
-                label="Chain integrity"
-                value={verify.data.intact ? 'Intact' : 'Broken'}
-                tone={verify.data.intact ? 'good' : 'bad'}
-                hint={
-                  verify.data.intact
-                    ? 'Every record links to the one before it'
-                    : `${verify.data.breaks.length} break(s) found`
-                }
-              />
-              <Stat label="Records verified" value={fmtInt(verify.data.checked)} />
-              <Stat
-                label="Head hash"
-                value={verify.data.headHash ? shortHash(verify.data.headHash) : '—'}
-                hint="Latest link in the chain"
-              />
-            </>
-          ) : (
-            <div style={{ gridColumn: '1 / -1' }}>
-              <GatewayProblem failure={verify} />
-            </div>
-          )}
-        </div>
+        {verify.ok ? (
+          <Readings>
+            <Stat
+              label="Chain integrity"
+              value={verify.data.intact ? 'Intact' : 'Broken'}
+              tone={verify.data.intact ? 'good' : 'bad'}
+              hint={
+                verify.data.intact
+                  ? 'Every record links to the one before it'
+                  : `${verify.data.breaks.length} break(s) found`
+              }
+            />
+            <Stat
+              label="Records verified"
+              value={fmtInt(verify.data.checked)}
+              hint="Recomputed from the first record on every load"
+            />
+            <Stat
+              label="Head hash"
+              value={verify.data.headHash ? shortHash(verify.data.headHash) : '—'}
+              mono
+              hint="Latest link in the chain"
+            />
+          </Readings>
+        ) : (
+          <GatewayProblem failure={verify} />
+        )}
 
         {verify.ok && !verify.data.intact ? (
           <div className="notice error" role="alert">
@@ -88,7 +91,10 @@ export default async function Audit({ searchParams }: { searchParams: Promise<Se
           </div>
         ) : null}
 
-        <Panel title="Access records" note="Oldest first, matching the chain order">
+        <Panel
+          title="Access records"
+          note="Oldest first, in chain order: each record carries the hash of the one before it"
+        >
           <form method="get" className="filters">
             <label>
               Action
@@ -134,6 +140,9 @@ export default async function Audit({ searchParams }: { searchParams: Promise<Se
                 <table>
                   <thead>
                     <tr>
+                      <th className="chain-col">
+                        <span className="visually-hidden">Chain link</span>
+                      </th>
                       <th className="num">Seq</th>
                       <th>When</th>
                       <th>Actor</th>
@@ -147,9 +156,18 @@ export default async function Audit({ searchParams }: { searchParams: Promise<Se
                   </thead>
                   <tbody>
                     {records.data.records.map((r) => (
-                      <tr key={r.id}>
+                      <tr
+                        key={r.id}
+                        className={broken.has(String(r.seq)) ? 'row-alert' : undefined}
+                      >
+                        <td
+                          className={broken.has(String(r.seq)) ? 'chain-col broken' : 'chain-col'}
+                          aria-hidden="true"
+                        >
+                          <span className="chain-node" />
+                        </td>
                         <td className="num mono">{r.seq}</td>
-                        <td>{fmtDate(r.createdAt)}</td>
+                        <td className="nowrap">{fmtDate(r.createdAt)}</td>
                         <td className="mono" title={r.principalId}>
                           {shortId(r.principalId)}
                         </td>
@@ -176,8 +194,8 @@ export default async function Audit({ searchParams }: { searchParams: Promise<Se
                   </tbody>
                 </table>
               </div>
-              <div className="actions" style={{ marginTop: 12, justifyContent: 'space-between' }}>
-                <span className="muted small">
+              <div className="pager">
+                <span className="footnote">
                   Showing {records.data.records.length} record
                   {records.data.records.length === 1 ? '' : 's'}
                 </span>

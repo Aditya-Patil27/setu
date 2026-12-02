@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { gw, type UsageRow } from '@/lib/gateway';
 import { fmtDate, fmtInt } from '@/lib/format';
-import { Empty, GatewayProblem, PageHeader, Panel, Stat } from '@/components/ui';
+import { Empty, GatewayProblem, PageHeader, Panel, Readings, Stat } from '@/components/ui';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Usage' };
@@ -31,12 +31,12 @@ export default async function Usage({
         title="Usage"
         subtitle="Metered activity rolled up per service and metric. Counts only, never personal data."
         actions={
-          <span className="tabs" role="group" aria-label="Time window">
+          <span className="segmented" role="group" aria-label="Time window">
             {WINDOWS.map((d) => (
               <Link
                 key={d}
                 href={d === 30 ? '/usage' : `/usage?days=${d}`}
-                className={d === window ? 'active' : undefined}
+                aria-current={d === window ? 'true' : undefined}
               >
                 {d === 1 ? '24 h' : `${d} d`}
               </Link>
@@ -50,15 +50,19 @@ export default async function Usage({
           <GatewayProblem failure={usage} />
         ) : (
           <>
-            <div className="grid cols-3">
-              <Stat label="Services reporting" value={fmtInt(services.size)} />
+            <Readings>
+              <Stat
+                label="Services reporting"
+                value={fmtInt(services.size)}
+                hint={window === 1 ? 'In the last 24 hours' : `In the last ${window} days`}
+              />
               <Stat
                 label="Meters"
                 value={fmtInt(rows.length)}
                 hint="Distinct service and metric pairs"
               />
-              <Stat label="Samples" value={fmtInt(samples)} />
-            </div>
+              <Stat label="Samples" value={fmtInt(samples)} hint="Individual metered events" />
+            </Readings>
 
             <Panel title="Usage by meter">
               {rows.length === 0 ? (
@@ -81,7 +85,7 @@ export default async function Usage({
                     <tbody>
                       {rows.map((r) => (
                         <tr key={`${r.service}/${r.metric}`}>
-                          <td>{r.service}</td>
+                          <td className="strong">{r.service}</td>
                           <td className="mono">{r.metric}</td>
                           <td className="num">{fmtInt(r.total)}</td>
                           <td className="num">{fmtInt(r.samples)}</td>

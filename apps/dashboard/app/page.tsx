@@ -7,8 +7,19 @@ import {
   type UsageRow,
 } from '@/lib/gateway';
 import { instant, range, scalar, type PromResult, type Sample } from '@/lib/prometheus';
-import { fmtInt, fmtMs, fmtPct, fmtRate } from '@/lib/format';
-import { Badge, Empty, GatewayProblem, PageHeader, Panel, Sparkline, Stat } from '@/components/ui';
+import { fmtInt, fmtMs, fmtPct, fmtRate, shortHash } from '@/lib/format';
+import {
+  Badge,
+  Bridge,
+  Empty,
+  GatewayProblem,
+  PageHeader,
+  Panel,
+  Readings,
+  Stat,
+  TrendChart,
+  type BridgeSpan,
+} from '@/components/ui';
 import { gatewayUrl, prometheusUrl, setuKey } from '@/lib/config';
 
 export const dynamic = 'force-dynamic';
@@ -27,6 +38,20 @@ const q = {
   svcErr: `sum by (service) (rate(setu_http_requests_total{status=~"5.."}[${W}])) / sum by (service) (rate(setu_http_requests_total[${W}]))`,
   svcP95: `histogram_quantile(0.95, sum by (service, le) (rate(setu_http_request_duration_seconds_bucket[${W}])))`,
 };
+
+// Services in request-path order, with their module numbers from the README.
+const PATH: [string, string][] = [
+  ['gateway', 'M1'],
+  ['auth', 'M2'],
+  ['consent', 'M3'],
+  ['data', 'M4'],
+  ['storage', 'M5'],
+  ['functions', 'M6'],
+  ['audit', 'M7'],
+  ['metering', 'M7'],
+  ['workflow', 'M9'],
+  ['ai', 'M10'],
+];
 
 const bySvc = (r: PromResult<Sample[]>): Map<string, number> =>
   new Map(r.ok ? r.data.map((s) => [s.labels.service ?? '', s.value]) : []);
@@ -72,171 +97,199 @@ export default async function Overview() {
   const rates = bySvc(svcRate);
   const errs = bySvc(svcErr);
   const p95s = bySvc(svcP95);
-  const services = [...rates.keys()].filter(Boolean).sort();
-  const trendPoints = trend.ok && trend.data[0] ? trend.data[0].points.map((p) => p[1]) : [];
+  const trendPoints = trend.ok && trend.data[0] ? trend.data[0].points : [];
+
+  // Health per service: the gateway is checked directly, the rest come from up{}.
+  const upBy = new Map<string, { value: number; instance: string }>(
+    up.ok
+      ? up.data.map((s) => [
+          s.labels.instance?.split(':')[0] ?? s.labels.job ?? 'unknown',
+          { value: s.value, instance: s.labels.instance ?? '' },
+        ])
+      : [],
+  );
+  const known = new Set(PATH.map(([n]) => n));
+  const extra: [string, string][] = [...upBy.keys()]
+    .filter((n) => !known.has(n))
+    .sort()
+    .map((n) => [n, '—']);
+  const spans: (BridgeSpan & { instance: string })[] = [...PATH, ...extra]
+    .filter(([n]) => n === 'gateway' || !up.ok || upBy.has(n))
+    .map(([name, code]) => {
+      const target = upBy.get(name);
+      const state =
+        name === 'gateway'
+          ? health.up
+            ? 'up'
+            : 'down'
+          : target
+            ? target.value === 1
+              ? 'up'
+              : 'down'
+            : 'unknown';
+      const r = rates.get(name);
+      return {
+        name,
+        code,
+        state,
+        load: r === undefined ? undefined : fmtRate(r),
+        instance: name === 'gateway' ? gatewayUrl() : (target?.instance ?? '—'),
+      };
+    });
 
   const firstFailure = [purposes, consents, verify, usage].find((r) => !r.ok);
+  const traffic = rate.ok ? scalar(rate.data) : undefined;
+  const noTraffic = availability === undefined || Number.isNaN(availability);
 
   return (
     <>
       <PageHeader
         title="Overview"
-        subtitle="Project summary, platform health and service levels."
+        subtitle="Platform health along the request path, the state of consent and audit, and traffic."
         actions={
-          <Badge tone={health.up ? 'good' : 'bad'}>Gateway {health.up ? 'up' : 'down'}</Badge>
+          <Badge tone={health.up ? 'good' : 'bad'}>
+            Gateway {health.up ? `up · ${health.latencyMs} ms` : 'down'}
+          </Badge>
         }
       />
 
       <div className="stack">
         {firstFailure && !firstFailure.ok ? <GatewayProblem failure={firstFailure} /> : null}
+        {!up.ok ? (
+          <div className="notice warn" role="status">
+            <strong>Prometheus not reachable</strong>
+            <p>
+              {up.message} Only the gateway is checked directly; the other services show as not
+              scraped. Set PROMETHEUS_URL if Prometheus runs elsewhere.
+            </p>
+          </div>
+        ) : null}
 
-        <div className="grid cols-4">
-          <Stat
-            label="Registered purposes"
-            value={purposes.ok ? fmtInt(purposes.data.purposes.length) : '—'}
-            hint="The vocabulary consent is checked against"
-          />
-          <Stat
-            label="Active consents"
-            value={fmtInt(activeConsents)}
-            hint={
-              consents.ok
-                ? `${fmtInt(consents.data.consents.length)} artifacts in total`
-                : undefined
-            }
-          />
-          <Stat
-            label="Audit chain"
-            value={verify.ok ? (verify.data.intact ? 'Intact' : 'Broken') : '—'}
-            tone={verify.ok ? (verify.data.intact ? 'good' : 'bad') : undefined}
-            hint={verify.ok ? `${fmtInt(verify.data.checked)} records verified` : undefined}
-          />
-          <Stat
-            label="Usage samples (30 d)"
-            value={fmtInt(totalUsage)}
-            hint={usage.ok ? `${fmtInt(usage.data.usage.length)} meters reporting` : undefined}
-          />
+        <Bridge spans={spans} />
+
+        <div className="split">
+          <Panel title="Data protection" note="From the gateway API">
+            <Readings>
+              <Stat
+                label="Registered purposes"
+                value={purposes.ok ? fmtInt(purposes.data.purposes.length) : '—'}
+                hint="The vocabulary every consent is checked against"
+              />
+              <Stat
+                label="Active consents"
+                value={fmtInt(activeConsents)}
+                hint={
+                  consents.ok
+                    ? `Of ${fmtInt(consents.data.consents.length)} artifacts granted`
+                    : undefined
+                }
+              />
+              <Stat
+                label="Audit chain"
+                value={verify.ok ? (verify.data.intact ? 'Intact' : 'Broken') : '—'}
+                tone={verify.ok ? (verify.data.intact ? 'good' : 'bad') : undefined}
+                hint={
+                  verify.ok ? (
+                    <>
+                      {fmtInt(verify.data.checked)} records verified
+                      {verify.data.headHash ? (
+                        <>
+                          {' · head '}
+                          <span className="mono">{shortHash(verify.data.headHash)}</span>
+                        </>
+                      ) : null}
+                    </>
+                  ) : undefined
+                }
+              />
+              <Stat
+                label="Usage samples, 30 days"
+                value={fmtInt(totalUsage)}
+                hint={usage.ok ? `${fmtInt(usage.data.usage.length)} meters reporting` : undefined}
+              />
+            </Readings>
+          </Panel>
+
+          <Panel title="Traffic" note={promDown ? undefined : `Last ${W} · ${prometheusUrl()}`}>
+            {promDown ? (
+              <Empty title="No service levels without Prometheus">
+                Request rate, latency and availability appear once Prometheus is scraping the
+                platform.
+              </Empty>
+            ) : (
+              <>
+                <Readings>
+                  <Stat label="Request rate" value={fmtRate(traffic)} />
+                  <Stat label="p95 latency" value={fmtMs(p95.ok ? scalar(p95.data) : undefined)} />
+                  <Stat
+                    label="Availability"
+                    value={noTraffic ? 'No traffic' : fmtPct(availability, 2)}
+                    hint="Requests answered without a 5xx error"
+                    tone={noTraffic ? undefined : (availability ?? 0) >= 0.99 ? 'good' : 'bad'}
+                  />
+                </Readings>
+                <TrendChart
+                  points={trendPoints}
+                  label="Requests across all services"
+                  format={fmtRate}
+                  minutes={60}
+                />
+              </>
+            )}
+          </Panel>
         </div>
 
-        <Panel
-          title="Service levels"
-          note={promDown ? undefined : `Last ${W} · Prometheus at ${prometheusUrl()}`}
-        >
-          {promDown ? (
-            <div className="notice warn" role="status">
-              <strong>Prometheus not reachable</strong>
-              <p>
-                {rate.ok ? '' : rate.message} Service levels will appear once Prometheus is scraping
-                the platform. Set PROMETHEUS_URL if it runs elsewhere.
-              </p>
-            </div>
+        <Panel title="Services" note="Health from Prometheus up{}; the gateway is checked directly">
+          {spans.length === 0 ? (
+            <Empty title="No scrape targets">Prometheus has no Setu targets configured.</Empty>
           ) : (
-            <div className="stack">
-              <div className="grid cols-3">
-                <Stat label="Request rate" value={fmtRate(scalar(rate.data))} />
-                <Stat label="p95 latency" value={fmtMs(p95.ok ? scalar(p95.data) : undefined)} />
-                <Stat
-                  label="Availability"
-                  value={fmtPct(availability, 3)}
-                  hint="1 − share of 5xx responses"
-                  tone={
-                    availability === undefined || Number.isNaN(availability)
-                      ? undefined
-                      : availability >= 0.99
-                        ? 'good'
-                        : 'bad'
-                  }
-                />
-              </div>
-              <div>
-                <div className="muted small">Request rate, last hour</div>
-                <Sparkline points={trendPoints} label="Request rate over the last hour" />
-              </div>
-              {services.length === 0 ? (
-                <Empty title="No traffic recorded yet">
-                  Make a request through the gateway and per-service numbers will show here.
-                </Empty>
-              ) : (
-                <div className="table-wrap">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Service</th>
-                        <th className="num">Rate</th>
-                        <th className="num">p95</th>
-                        <th className="num">5xx</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {services.map((s) => (
-                        <tr key={s}>
-                          <td>{s}</td>
-                          <td className="num">{fmtRate(rates.get(s))}</td>
-                          <td className="num">{fmtMs(p95s.get(s))}</td>
-                          <td className="num">{fmtPct(errs.get(s) ?? 0)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Service</th>
+                    <th>Module</th>
+                    <th>Instance</th>
+                    <th>State</th>
+                    <th className="num">Rate</th>
+                    <th className="num">p95</th>
+                    <th className="num">5xx</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {spans.map((s) => (
+                    <tr key={s.name} className={s.state === 'down' ? 'row-alert' : undefined}>
+                      <td className="strong">{s.name}</td>
+                      <td className="code">{s.code}</td>
+                      <td className="mono">{s.instance}</td>
+                      <td>
+                        <Badge
+                          tone={s.state === 'up' ? 'good' : s.state === 'down' ? 'bad' : 'neutral'}
+                        >
+                          {s.state === 'up'
+                            ? 'Healthy'
+                            : s.state === 'down'
+                              ? 'Down'
+                              : 'Not scraped'}
+                        </Badge>
+                      </td>
+                      <td className="num">
+                        {rates.has(s.name) ? fmtRate(rates.get(s.name)) : '—'}
+                      </td>
+                      <td className="num">{p95s.has(s.name) ? fmtMs(p95s.get(s.name)) : '—'}</td>
+                      <td className="num">
+                        {rates.has(s.name) ? fmtPct(errs.get(s.name) ?? 0) : '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
         </Panel>
 
-        <Panel title="Service health" note="Prometheus up{} per scrape target">
-          {!up.ok ? (
-            <div className="notice warn" role="status">
-              <strong>Prometheus not reachable</strong>
-              <p>
-                Per-service health needs Prometheus. The gateway itself is checked directly below.
-              </p>
-            </div>
-          ) : null}
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Target</th>
-                  <th>Instance</th>
-                  <th>State</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td>gateway</td>
-                  <td className="mono">{gatewayUrl()}</td>
-                  <td>
-                    <span className={`dot ${health.up ? 'good' : 'bad'}`} />
-                    {health.up ? `Healthy (${health.latencyMs} ms)` : 'Unreachable'}
-                  </td>
-                </tr>
-                {up.ok
-                  ? up.data
-                      .filter((s) => !s.labels.instance?.startsWith('gateway:'))
-                      .sort((a, b) =>
-                        (a.labels.instance ?? '').localeCompare(b.labels.instance ?? ''),
-                      )
-                      .map((s) => (
-                        <tr key={`${s.labels.job}-${s.labels.instance}`}>
-                          <td>{s.labels.instance?.split(':')[0] ?? s.labels.job ?? 'unknown'}</td>
-                          <td className="mono">
-                            {s.labels.instance} · job {s.labels.job}
-                          </td>
-                          <td>
-                            <span className={`dot ${s.value === 1 ? 'good' : 'bad'}`} />
-                            {s.value === 1 ? 'Healthy' : 'Down'}
-                          </td>
-                        </tr>
-                      ))
-                  : null}
-              </tbody>
-            </table>
-          </div>
-        </Panel>
-
-        <p className="muted small">
-          Gateway {gatewayUrl()} · API key {setuKey() ? 'configured' : 'missing'} · the key stays on
+        <p className="footnote">
+          Gateway {gatewayUrl()} · API key {setuKey() ? 'configured' : 'missing'}. The key stays on
           the server and is never sent to the browser.
         </p>
       </div>
