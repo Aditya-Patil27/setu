@@ -1,0 +1,95 @@
+{{- range $name, $svc := .Values.services }}
+{{- if $svc.enabled }}
+{{- $full := printf "%s-%s" (include "setu.fullname" $) $name }}
+{{- $isGateway := eq $name "gateway" }}
+{{- $replicas := default $.Values.replicaCount $svc.replicas }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $full }}
+  labels:
+    {{- include "setu.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $name }}
+spec:
+  {{- if not (and $isGateway $.Values.autoscaling.enabled) }}
+  replicas: {{ $replicas }}
+  {{- end }}
+  selector:
+    matchLabels: {{- include "setu.selector" (dict "root" $ "component" $name) | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "setu.selector" (dict "root" $ "component" $name) | nindent 8 }}
+        setu.io/tier: {{ ternary "edge" "internal" $isGateway }}
+        setu.io/postgres-client: {{ ternary "true" "false" (hasKey $svc "postgres" | ternary $svc.postgres true) | quote }}
+        setu.io/nats-client: {{ ternary "true" "false" (default false $svc.nats) | quote }}
+        setu.io/s3-client: {{ ternary "true" "false" (default false $svc.s3) | quote }}
+      annotations:
+        {{- include "setu.scrapeAnnotations" (default $svc.port $svc.metricsPort) | nindent 8 }}
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") $ | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with $.Values.image.pullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext: {{- include "setu.podSecurity" $ | nindent 8 }}
+      containers:
+        - name: {{ $name }}
+          image: {{ include "setu.image" (dict "root" $ "name" $name) }}
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: {{ $svc.port }}
+            {{- if $svc.metricsPort }}
+            - name: metrics
+              containerPort: {{ $svc.metricsPort }}
+            {{- end }}
+          envFrom:
+            - configMapRef:
+                name: {{ include "setu.configmap" $ }}
+          env:
+            {{- if $svc.metricsPort }}
+            - name: GATEWAY_METRICS_PORT
+              value: {{ $svc.metricsPort | quote }}
+            {{- end }}
+            {{- include "setu.secretEnv" (dict "root" $ "keys" $svc.secrets) | nindent 12 }}
+            {{- range $k, $v := $svc.env }}
+            - name: {{ $k }}
+              value: {{ $v | quote }}
+            {{- end }}
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 3
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources: {{- toYaml (default $.Values.defaultResources $svc.resources) | nindent 12 }}
+          securityContext: {{- include "setu.containerSecurity" (dict "readOnly" true) | nindent 12 }}
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $full }}
+  labels:
+    {{- include "setu.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $name }}
+spec:
+  type: ClusterIP
+  selector: {{- include "setu.selector" (dict "root" $ "component" $name) | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ $svc.port }}
+      targetPort: http
+{{- end }}
+{{- end }}

@@ -1,0 +1,77 @@
+{{- if .Values.seaweedfs.enabled }}
+{{- $name := printf "%s-s3" (include "setu.fullname" .) }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels: {{- include "setu.labels" . | nindent 4 }}
+spec:
+  selector: {{- include "setu.selector" (dict "root" . "component" "seaweedfs") | nindent 4 }}
+  ports:
+    - { name: s3, port: 8333, targetPort: s3 }
+    - { name: master, port: 9333, targetPort: master }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $name }}
+  labels: {{- include "setu.labels" . | nindent 4 }}
+spec:
+  serviceName: {{ $name }}
+  replicas: 1
+  selector:
+    matchLabels: {{- include "setu.selector" (dict "root" . "component" "seaweedfs") | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "setu.selector" (dict "root" . "component" "seaweedfs") | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      # The image entrypoint only chowns /data and drops to the `seaweed` user
+      # (uid/gid 1000) when it starts as root, which needs capabilities this pod
+      # drops. Start as 1000 directly; fsGroup makes the volume writable.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: seaweedfs
+          image: {{ .Values.seaweedfs.image }}
+          imagePullPolicy: IfNotPresent
+          args: ["server", "-dir=/data", "-s3", "-s3.port=8333", "-s3.config=/etc/seaweedfs/s3.json", "-ip.bind=0.0.0.0"]
+          ports:
+            - { name: s3, containerPort: 8333 }
+            - { name: master, containerPort: 9333 }
+          readinessProbe:
+            tcpSocket: { port: s3 }
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket: { port: s3 }
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          resources: {{- toYaml .Values.seaweedfs.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: s3-config, mountPath: /etc/seaweedfs, readOnly: true }
+      volumes:
+        - name: s3-config
+          secret:
+            secretName: {{ include "setu.secret" . }}
+            items:
+              - { key: S3_CONFIG_JSON, path: s3.json }
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- with .Values.seaweedfs.storageClass }}
+        storageClassName: {{ . | quote }}
+        {{- end }}
+        resources:
+          requests: { storage: {{ .Values.seaweedfs.storage }} }
+{{- end }}

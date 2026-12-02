@@ -1,96 +1,191 @@
-# ── Global ───────────────────────────────────────────────
+# Setu Helm chart. Everything (Postgres, NATS, SeaweedFS, Prometheus, Grafana)
+# is templated in-chart; there are no subchart dependencies.
+
+nameOverride: ""
+fullnameOverride: ""
+
 replicaCount: 1
 
+# Images are <registry>/setu-<service>:<tag>. Empty registry = local image name.
 image:
-  registry: ""  # Set to GCR/Artifact Registry URL
+  registry: ""
   pullPolicy: IfNotPresent
   tag: "latest"
+  pullSecrets: []
+
+# ── Secrets ──────────────────────────────────────────────
+# Dev defaults only. For anything real, create a Secret with the same keys and
+# set existingSecret (keys: INTERNAL_SIGNING_SECRET, JWT_SECRET,
+# POSTGRES_PASSWORD, POSTGRES_RUNTIME_PASSWORD, POSTGRES_CONTROL_PASSWORD,
+# S3_ACCESS_KEY, S3_SECRET_KEY, S3_CONFIG_JSON, SETU_KEY, DASHBOARD_USER,
+# DASHBOARD_PASSWORD, GRAFANA_ADMIN_PASSWORD). S3_CONFIG_JSON is SeaweedFS's
+# identity file and must contain the same S3_ACCESS_KEY / S3_SECRET_KEY:
+#   {"identities":[{"name":"setu","credentials":[{"accessKey":"<key>","secretKey":"<secret>"}],
+#                   "actions":["Admin","Read","Write","List","Tagging"]}]}
+# Each pod receives only the keys listed in its `secrets` below.
+secrets:
+  existingSecret: ""
+  internalSigningSecret: "change-me-too"
+  jwtSecret: "change-me-in-production"
+  postgresPassword: "setu_dev_password"
+  postgresRuntimePassword: "setu_runtime_password"
+  postgresControlPassword: "setu_control_password"
+  s3AccessKey: "setu"
+  s3SecretKey: "setu-s3-dev-secret"
+  setuKey: ""                    # API key the dashboard sends to the gateway
+  dashboardUser: "admin"         # dashboard login; it answers 503 if either is empty
+  dashboardPassword: "change-me"
+  grafanaAdminPassword: "admin"
+
+# Non-secret environment shared by every service (ConfigMap).
+config:
+  nodeEnv: production
+  logLevel: info
+  postgresPoolMax: 8
+  postgresPoolIdleMs: 30000
+  postgresConnectTimeoutMs: 10000
+  jwtExpiresIn: 1h
+  jwtRefreshExpiresIn: 7d
+  otpProvider: mock
+  gatewayKeyCacheTtlMs: 30000
+  gatewayKeyCacheMax: 1000
+  gatewayUpstreamTimeoutMs: 5000
+
+defaultResources:
+  requests: { cpu: 50m, memory: 96Mi }
+  limits: { cpu: 500m, memory: 256Mi }
 
 # ── Services ─────────────────────────────────────────────
-gateway:
-  port: 3000
-  replicas: 2
+# One Deployment + Service each. Per-service keys: enabled, port, replicas,
+# resources, env (extra vars), postgres/nats/s3 (NetworkPolicy client access),
+# secrets (Secret keys this service may read; nothing else is mounted),
+# metricsPort (when /metrics is not served on `port`).
+# Postgres roles: runtime and control passwords are separate; data also opens
+# an owner pool (POSTGRES_PASSWORD).
+services:
+  gateway:
+    { enabled: true, port: 3000, metricsPort: 9091, replicas: 2, postgres: true,
+      secrets: [INTERNAL_SIGNING_SECRET, JWT_SECRET, POSTGRES_RUNTIME_PASSWORD] }
+  auth:
+    { enabled: true, port: 3001, postgres: true,
+      secrets: [INTERNAL_SIGNING_SECRET, JWT_SECRET, POSTGRES_CONTROL_PASSWORD] }
+  data:
+    { enabled: true, port: 3002, postgres: true,
+      secrets: [INTERNAL_SIGNING_SECRET, POSTGRES_RUNTIME_PASSWORD, POSTGRES_PASSWORD] }
+  storage:
+    { enabled: true, port: 3003, postgres: true, nats: true, s3: true,
+      secrets: [INTERNAL_SIGNING_SECRET, POSTGRES_CONTROL_PASSWORD, S3_ACCESS_KEY, S3_SECRET_KEY] }
+  functions:
+    { enabled: true, port: 3004, postgres: true,
+      secrets: [INTERNAL_SIGNING_SECRET, POSTGRES_CONTROL_PASSWORD] }
+  consent:
+    { enabled: true, port: 3005, postgres: true, nats: true,
+      secrets: [INTERNAL_SIGNING_SECRET, POSTGRES_CONTROL_PASSWORD] }
+  audit:
+    { enabled: true, port: 3006, postgres: true,
+      secrets: [INTERNAL_SIGNING_SECRET, POSTGRES_RUNTIME_PASSWORD] }
+  workflow:
+    { enabled: true, port: 3007, postgres: true,
+      secrets: [INTERNAL_SIGNING_SECRET, POSTGRES_CONTROL_PASSWORD] }
+  metering:
+    { enabled: true, port: 3008, postgres: true,
+      secrets: [INTERNAL_SIGNING_SECRET, POSTGRES_CONTROL_PASSWORD] }
+  ai:
+    { enabled: true, port: 3009, postgres: true,
+      secrets: [INTERNAL_SIGNING_SECRET, POSTGRES_RUNTIME_PASSWORD] }
+
+dashboard:
+  enabled: true
+  port: 4100
+  replicas: 1
+  image: ""                      # default: <registry>/setu-dashboard:<tag>
+  prometheusUrl: ""              # default: in-chart Prometheus when monitoring.enabled
   resources:
-    requests:
-      cpu: 100m
-      memory: 128Mi
-    limits:
-      cpu: 500m
-      memory: 256Mi
+    requests: { cpu: 50m, memory: 128Mi }
+    limits: { cpu: 500m, memory: 512Mi }
 
-auth:
-  port: 3001
-  replicas: 1
-
-data:
-  port: 3002
-  replicas: 1
-
-storage:
-  port: 3003
-  replicas: 1
-
-functions:
-  port: 3004
-  replicas: 1
-
-consent:
-  port: 3005
-  replicas: 1
-
-audit:
-  port: 3006
-  replicas: 1
-
-workflow:
-  port: 3007
-  replicas: 1
-
-metering:
-  port: 3008
-  replicas: 1
-
-# ── Infrastructure ───────────────────────────────────────
-postgresql:
+migrations:
   enabled: true
-  auth:
-    postgresPassword: "change-in-production"
-    database: setu
-  primary:
-    persistence:
-      size: 10Gi
+  # post-* because the in-chart Postgres does not exist yet during pre-install.
+  # Use "pre-install,pre-upgrade" only with an external database that already
+  # exists and a pre-created existingSecret.
+  hook: "post-install,post-upgrade"
+  image: ""                      # default: <registry>/setu-migrate:<tag>
 
-minio:
+# ── Infrastructure (in-chart) ────────────────────────────
+postgres:
   enabled: true
-  auth:
-    rootUser: setu_minio
-    rootPassword: "change-in-production"
-  persistence:
-    size: 10Gi
+  externalHost: ""               # used when enabled=false
+  image: pgvector/pgvector:pg16
+  port: 5432
+  user: setu
+  database: setu
+  maxConnections: 200
+  storage: 10Gi
+  storageClass: ""
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { cpu: "1", memory: 1Gi }
 
 nats:
   enabled: true
+  externalUrl: ""
+  image: nats:2-alpine
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { cpu: 500m, memory: 256Mi }
 
-# ── Ingress ──────────────────────────────────────────────
+seaweedfs:
+  enabled: true
+  externalEndpoint: ""
+  image: chrislusf/seaweedfs:latest
+  bucket: setu
+  region: us-east-1
+  storage: 10Gi
+  storageClass: ""
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { cpu: "1", memory: 1Gi }
+
+# ── Edge ─────────────────────────────────────────────────
+# Dashboard at / (behind its own login; set dashboard.enabled=false under
+# ingress to keep it off the internet), gateway at /v1 and /health.
+# /metrics is never exposed.
 ingress:
   enabled: true
+  dashboard:
+    enabled: true
   className: nginx
-  annotations:
-    cert-manager.io/cluster-issuer: letsencrypt-prod
-  hosts:
-    - host: api.setu.example.com
-      paths:
-        - path: /
-          pathType: Prefix
-          service: gateway
+  host: ""                       # empty = match any host
+  annotations: {}
   tls:
-    - secretName: setu-tls
-      hosts:
-        - api.setu.example.com
+    enabled: false
+    secretName: setu-tls
 
-# ── Autoscaling ─────────────────────────────────────────
-autoscaling:
+autoscaling:                     # gateway HPA
   enabled: false
-  minReplicas: 1
+  minReplicas: 2
   maxReplicas: 5
   targetCPUUtilizationPercentage: 70
+
+podDisruptionBudget:
+  enabled: true                  # gateway; rendered only when it runs >1 replica
+
+networkPolicy:
+  enabled: true                  # needs a CNI that enforces it (Calico, Cilium, ...)
+
+# ── Monitoring ───────────────────────────────────────────
+# Service pods always carry prometheus.io/* annotations; these two are optional.
+monitoring:
+  enabled: false
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    retention: 24h
+    resources:
+      requests: { cpu: 50m, memory: 128Mi }
+      limits: { cpu: 500m, memory: 512Mi }
+  grafana:
+    image: grafana/grafana:11.3.1
+    resources:
+      requests: { cpu: 50m, memory: 128Mi }
+      limits: { cpu: 500m, memory: 512Mi }

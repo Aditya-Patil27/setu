@@ -1,0 +1,46 @@
+{{- if .Values.migrations.enabled }}
+{{- $img := default (include "setu.image" (dict "root" . "name" "migrate")) .Values.migrations.image }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "setu.fullname" . }}-migrate
+  labels: {{- include "setu.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": {{ .Values.migrations.hook | quote }}
+    "helm.sh/hook-weight": "0"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 6
+  template:
+    metadata:
+      labels:
+        {{- include "setu.selector" (dict "root" . "component" "migrate") | nindent 8 }}
+        setu.io/postgres-client: "true"
+    spec:
+      restartPolicy: OnFailure
+      automountServiceAccountToken: false
+      {{- with .Values.image.pullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext: {{- include "setu.podSecurity" . | nindent 8 }}
+      initContainers:
+        - name: wait-for-postgres
+          image: {{ $img }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["node", "-e", "const n=require('net');const h=process.env.POSTGRES_HOST,p=+process.env.POSTGRES_PORT;(function t(){const s=n.connect(p,h);s.on('connect',()=>{s.end();process.exit(0)});s.on('error',()=>setTimeout(t,2000))})()"]
+          envFrom:
+            - configMapRef: { name: {{ include "setu.configmap" . }} }
+          securityContext: {{- include "setu.containerSecurity" (dict "readOnly" true) | nindent 12 }}
+      containers:
+        - name: migrate
+          image: {{ $img }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          envFrom:
+            - configMapRef: { name: {{ include "setu.configmap" . }} }
+          env:
+            {{- include "setu.secretEnv" (dict "root" . "keys" (list "POSTGRES_PASSWORD" "POSTGRES_RUNTIME_PASSWORD" "POSTGRES_CONTROL_PASSWORD")) | nindent 12 }}
+          resources:
+            requests: { cpu: 25m, memory: 64Mi }
+            limits: { cpu: 500m, memory: 256Mi }
+          securityContext: {{- include "setu.containerSecurity" (dict "readOnly" true) | nindent 12 }}
+{{- end }}
