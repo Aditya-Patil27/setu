@@ -127,6 +127,7 @@ describe('consent artifacts', () => {
       status: 'active',
     });
     expect(events.events.at(-1)).toMatchObject({ payload: { action: 'granted' } });
+    expect(events.events.at(-1)!.payload).not.toHaveProperty('principalId');
   });
 
   /**

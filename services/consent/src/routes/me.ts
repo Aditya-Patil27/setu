@@ -54,7 +54,6 @@ const routes: FastifyPluginAsync = async (app) => {
 
     await app.events.publish(CONSENT_CHANGED, {
       projectId: ctx.projectId,
-      principalId: ctx.principalId,
       consentId: res.rows[0].id,
       purpose: res.rows[0].purpose_name,
       action: 'revoked-by-principal',

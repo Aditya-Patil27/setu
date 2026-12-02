@@ -1,8 +1,8 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
-import { SetuError, ValidationError } from '@setu/shared';
+import { SetuError, ValidationError, registerMetrics } from '@setu/shared';
 import { createPools, type Pools } from './db.js';
-import { createLoggingPublisher, type EventPublisher } from './events.js';
+import { createEventPublisherFromEnv, type EventPublisher } from './events.js';
 import routes from './routes/index.js';
 
 declare module 'fastify' {
@@ -32,9 +32,15 @@ export async function buildApp(opts: AppOptions = {}): Promise<FastifyInstance> 
   });
 
   await app.register(cors);
+  registerMetrics(app, 'consent');
 
   app.decorate('pools', opts.pools ?? createPools());
-  app.decorate('events', opts.events ?? createLoggingPublisher(app.log));
+  app.decorate('events', opts.events ?? createEventPublisherFromEnv(app.log));
+  if (opts.events === undefined) {
+    app.addHook('onClose', async (instance) => {
+      await instance.events.close?.();
+    });
+  }
   app.decorate('signingSecret', opts.signingSecret ?? process.env.INTERNAL_SIGNING_SECRET ?? '');
 
   if (!app.signingSecret) {

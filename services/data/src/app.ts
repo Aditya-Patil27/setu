@@ -1,6 +1,6 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
-import { SetuError, ValidationError } from '@setu/shared';
+import { SetuError, ValidationError, registerMetrics } from '@setu/shared';
 import { closePools, createPools, type Pools } from './db.js';
 import routes from './routes/index.js';
 
@@ -30,6 +30,7 @@ export async function buildApp(opts: AppOptions = {}): Promise<FastifyInstance> 
   });
 
   await app.register(cors);
+  registerMetrics(app, 'data');
 
   const ownsPools = opts.pools === undefined;
   app.decorate('pools', opts.pools ?? createPools());

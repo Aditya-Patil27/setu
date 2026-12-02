@@ -1,6 +1,7 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
-import { SetuError, ValidationError } from '@setu/shared';
+import type { Registry } from 'prom-client';
+import { SetuError, ValidationError, registerMetrics } from '@setu/shared';
 import { closePools, createPools, type Pools } from './db.js';
 import { keyCacheFromEnv, type KeyCache } from './keycache.js';
 import { TokenBuckets } from './ratelimit.js';
@@ -10,6 +11,8 @@ import routes from './routes/index.js';
 declare module 'fastify' {
   interface FastifyInstance {
     pools: Pools;
+    /** Served on the internal metrics port only, never on the public one. */
+    metricsRegistry: Registry;
     buckets: TokenBuckets;
     upstreams: Upstreams;
     /** Short-lived cache of verified API keys, so argon2 runs once per key, not per request. */
@@ -51,6 +54,7 @@ export async function buildApp(opts: AppOptions = {}): Promise<FastifyInstance> 
   });
 
   await app.register(cors);
+  app.decorate('metricsRegistry', registerMetrics(app, 'gateway', { expose: false }));
 
   const ownsPools = opts.pools === undefined;
   app.decorate('pools', opts.pools ?? createPools());
